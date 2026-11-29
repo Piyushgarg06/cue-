@@ -6,11 +6,12 @@
   <title>Cue Search</title>
   <style>
     :root {
-      --pill-bg: rgba(255, 255, 255, 0.45);
-      --pill-border: rgba(255, 255, 255, 0.60);
-      --pill-color: #111111;
-      --pill-placeholder: rgba(0, 0, 0, 0.45);
-      --pill-highlight: rgba(255, 255, 255, 0.75);
+      /* Translucent dark glass - elegant translucent smoky charcoal, not pitch black */
+      --pill-bg: rgba(20, 21, 26, 0.78);
+      --pill-border: rgba(255, 255, 255, 0.16);
+      --pill-color: #f3f5f8;
+      --pill-placeholder: rgba(240, 243, 248, 0.45);
+      --pill-highlight: rgba(255, 255, 255, 0.22);
     }
 
     * {
@@ -28,21 +29,21 @@
       -webkit-user-select: none;
     }
 
-    /* Crystal iOS glass capsule container */
+    /* Translucent dark glass capsule container */
     .pill {
       position: absolute;
       left: 0;
       top: 0;
-      width: 340px;
+      width: 100%;
       height: 44px;
       border-radius: 22px;
       background: var(--pill-bg);
-      backdrop-filter: blur(24px) saturate(190%);
-      -webkit-backdrop-filter: blur(24px) saturate(190%);
+      backdrop-filter: blur(28px) saturate(190%);
+      -webkit-backdrop-filter: blur(28px) saturate(190%);
       border: 1px solid var(--pill-border);
       box-shadow:
         inset 0 1px 1px 0 var(--pill-highlight),
-        0 4px 16px rgba(0, 0, 0, 0.12);
+        0 6px 24px rgba(0, 0, 0, 0.35);
       display: flex;
       align-items: center;
       padding: 0 14px;
@@ -50,8 +51,8 @@
       transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
     }
 
-    /* Minimalist search icon */
-    .search-icon {
+    /* Search icon or loading spinner */
+    .icon-container {
       flex-shrink: 0;
       width: 16px;
       height: 16px;
@@ -62,7 +63,7 @@
       opacity: 0.85;
     }
 
-    .search-icon svg {
+    .icon-container svg {
       width: 16px;
       height: 16px;
       fill: none;
@@ -72,7 +73,29 @@
       stroke-linejoin: round;
     }
 
-    /* Clean search input */
+    .spinner {
+      display: none;
+      width: 15px;
+      height: 15px;
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      border-top-color: var(--pill-color);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    body.loading .search-svg {
+      display: none;
+    }
+
+    body.loading .spinner {
+      display: block;
+    }
+
+    /* Clean search & address input */
     .search-input {
       flex: 1;
       height: 100%;
@@ -98,17 +121,18 @@
       box-shadow:
         inset 0 1px 1px 0 var(--pill-highlight),
         0 0 0 1.5px var(--pill-border),
-        0 6px 20px rgba(0, 0, 0, 0.16);
+        0 8px 28px rgba(0, 0, 0, 0.45);
     }
   </style>
 </head>
 <body>
   <div class="pill">
-    <div class="search-icon" aria-hidden="true">
-      <svg viewBox="0 0 24 24">
+    <div class="icon-container" aria-hidden="true">
+      <svg class="search-svg" viewBox="0 0 24 24">
         <circle cx="11" cy="11" r="7"></circle>
         <line x1="21" y1="21" x2="16.5" y2="16.5"></line>
       </svg>
+      <div class="spinner"></div>
     </div>
     <input
       type="text"
@@ -121,6 +145,9 @@
 
   <script>
     const input = document.querySelector('.search-input');
+    let currentFullUrl = '';
+    let currentDisplayUrl = '';
+    let isBrowsing = false;
 
     if (window.cue) {
       window.cue.onThemeChange((theme) => {
@@ -139,18 +166,52 @@
 
       window.cue.onClearInput(() => {
         input.value = '';
+        currentFullUrl = '';
+        currentDisplayUrl = '';
+        isBrowsing = false;
+        document.body.classList.remove('loading');
+      });
+
+      window.cue.onUrlChange((data) => {
+        if (!data) return;
+        currentFullUrl = data.fullUrl || '';
+        currentDisplayUrl = data.displayUrl || '';
+        isBrowsing = true;
+        if (document.activeElement !== input) {
+          input.value = currentDisplayUrl;
+        }
+      });
+
+      window.cue.onLoadingState((loading) => {
+        if (loading) {
+          document.body.classList.add('loading');
+        } else {
+          document.body.classList.remove('loading');
+        }
       });
     }
+
+    input.addEventListener('focus', () => {
+      if (isBrowsing && currentFullUrl) {
+        input.value = currentFullUrl;
+        input.select();
+      }
+    });
+
+    input.addEventListener('blur', () => {
+      if (isBrowsing && currentDisplayUrl) {
+        input.value = currentDisplayUrl;
+      }
+    });
 
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        if (window.cue) {
-          window.cue.submit(input.value);
+        if (window.cue && input.value.trim()) {
+          window.cue.submit(input.value.trim());
         }
       } else if (e.key === 'Escape') {
         e.preventDefault();
-        input.value = '';
         if (window.cue) {
           window.cue.cancel();
         }

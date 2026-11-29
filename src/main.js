@@ -1,49 +1,142 @@
-const { app, globalShortcut, dialog, Tray, Menu, nativeImage, ipcMain, shell } = require('electron');
+const { app, globalShortcut, dialog, Tray, Menu, nativeImage, ipcMain } = require('electron');
 const path = require('path');
 const { createOverlayWindow } = require('./window');
 const {
-  startFollowing,
-  stopFollowing,
-  disengagePill,
+  setWindowManager,
+  getMode,
+  setMode,
+  startAppearAnimation,
+  startDisappearAnimation,
+  startExpandAnimation,
+  startCollapseAnimation,
+  cancelAnimations,
+  stopTimer,
+  setHoldCtrlCallbacks,
   setupDisplayListeners
 } = require('./follower');
-const { readPointerTheme, getCachedTheme } = require('./pointer-theme');
-const { resolveSearchOrUrl } = require('./url-parser');
+const { transition } = require('./state');
+const { resolveUrl } = require('./url-parser');
+const { readPointerTheme } = require('./theme');
 
-// Enforce single instance lock to prevent duplicate background instances.
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
   app.quit();
 } else {
-  let overlayWindow = null;
+  let windowManager = null;
   let tray = null;
   let isToggling = false;
 
-  function sendTheme(theme) {
-    if (overlayWindow && !overlayWindow.isDestroyed() && overlayWindow.webContents) {
-      overlayWindow.webContents.send('theme-changed', theme);
-    }
+  function engagePill() {
+    if (getMode() !== 'following') return;
+    setMode('engaged');
+    const win = windowManager.win;
+    win.setIgnoreMouseEvents(false);
+    win.setFocusable(true);
+    win.focus();
+    windowManager.barView.webContents.send('focus-input');
+  }
+
+  function disengagePill() {
+    if (getMode() !== 'engaged') return;
+    setMode('following');
+    const win = windowManager.win;
+    win.setIgnoreMouseEvents(true);
+    win.setFocusable(false);
+    windowManager.barView.webContents.send('clear-input');
   }
 
   function toggleOverlay() {
-    if (isToggling || !overlayWindow || overlayWindow.isDestroyed()) return;
+    if (isToggling || !windowManager) return;
     isToggling = true;
-    try {
-      if (overlayWindow.isVisible()) {
-        stopFollowing(overlayWindow);
-        overlayWindow.hide();
-      } else {
-        // Read theme asynchronously before grow animation starts, falling back to cached value if >100ms.
-        sendTheme(getCachedTheme());
-        readPointerTheme((freshTheme) => {
-          sendTheme(freshTheme);
-        });
 
-        overlayWindow.showInactive();
-        startFollowing(overlayWindow);
+    try {
+      const mode = getMode();
+      if (mode === 'hidden') {
+        setMode('following');
+        readPointerTheme().then((theme) => {
+          if (windowManager?.barView?.webContents && !windowManager.barView.webContents.isDestroyed()) {
+            windowManager.barView.webContents.send('theme-changed', theme);
+          }
+        });
+        startAppearAnimation(() => {
+          isToggling = false;
+        });
+      } else {
+        cancelAnimations();
+        if (mode === 'browsing') {
+          windowManager.detachPageView();
+          windowManager.barView.webContents.send('clear-input');
+        }
+        setMode('hidden');
+        startDisappearAnimation(() => {
+          isToggling = false;
+        });
       }
-    } finally {
+    } catch {
       isToggling = false;
+    }
+  }
+
+  function handleKeyboardShortcut(event, input) {
+    if (input.type !== 'keyDown') return;
+
+    // Esc handling
+    if (input.key === 'Escape') {
+      event.preventDefault();
+      const mode = getMode();
+      if (mode === 'browsing') {
+        setMode('following');
+        startCollapseAnimation(() => {
+          windowManager.detachPageView();
+          windowManager.barView.webContents.send('clear-input');
+          windowManager.win.setIgnoreMouseEvents(true);
+          windowManager.win.setFocusable(false);
+        });
+      } else if (mode === 'engaged') {
+        disengagePill();
+      }
+      return;
+    }
+
+    // Browsing navigation shortcuts
+    if (getMode() === 'browsing') {
+      const pageView = windowManager.getPageView();
+
+      // Ctrl+L: focus bar and select all
+      if (input.control && input.key.toLowerCase() === 'l') {
+        event.preventDefault();
+        windowManager.win.focus();
+        windowManager.barView.webContents.send('focus-input');
+        return;
+      }
+
+      // Alt+Left: Back
+      if (input.alt && input.key === 'ArrowLeft' && pageView) {
+        event.preventDefault();
+        if (pageView.webContents.canGoBack()) pageView.webContents.goBack();
+        return;
+      }
+
+      // Alt+Right: Forward
+      if (input.alt && input.key === 'ArrowRight' && pageView) {
+        event.preventDefault();
+        if (pageView.webContents.canGoForward()) pageView.webContents.goForward();
+        return;
+      }
+
+      // F5 or Ctrl+R: Reload
+      if ((input.key === 'F5' || (input.control && !input.shift && input.key.toLowerCase() === 'r')) && pageView) {
+        event.preventDefault();
+        pageView.webContents.reload();
+        return;
+      }
+
+      // Ctrl+Shift+R: Reload ignoring cache
+      if (input.control && input.shift && input.key.toLowerCase() === 'r' && pageView) {
+        event.preventDefault();
+        pageView.webContents.reloadIgnoringCache();
+        return;
+      }
     }
   }
 
@@ -52,35 +145,52 @@ if (!gotSingleInstanceLock) {
   });
 
   app.whenReady().then(() => {
-    overlayWindow = createOverlayWindow();
-    setupDisplayListeners(overlayWindow);
+    windowManager = createOverlayWindow();
+    setWindowManager(windowManager);
+    setupDisplayListeners();
 
-    overlayWindow.webContents.on('did-finish-load', () => {
-      sendTheme(getCachedTheme());
+    setHoldCtrlCallbacks(
+      () => engagePill(),
+      () => disengagePill()
+    );
+
+    // Attach keyboard listener to bar view
+    windowManager.barView.webContents.on('before-input-event', (event, input) => {
+      handleKeyboardShortcut(event, input);
     });
 
-    // Handle search query submission from the search bar
-    ipcMain.on('submit-query', async (_event, rawText) => {
-      const targetUrl = resolveSearchOrUrl(rawText);
-      disengagePill(overlayWindow, true);
+    // IPC Submit Query from bar
+    ipcMain.on('submit-query', (_event, query) => {
+      const targetUrl = resolveUrl(query);
+      if (!targetUrl) return;
 
-      if (targetUrl) {
-        try {
-          const parsed = new URL(targetUrl);
-          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-            await shell.openExternal(targetUrl);
-          }
-        } catch {
-          // Discard invalid protocol submissions.
-        }
+      const newMode = transition(getMode(), 'SUBMIT');
+      setMode(newMode);
+
+      startExpandAnimation(() => {
+        const page = windowManager.attachPageView(targetUrl);
+        page.webContents.on('before-input-event', (event, input) => {
+          handleKeyboardShortcut(event, input);
+        });
+      });
+    });
+
+    ipcMain.on('cancel-search', () => {
+      const mode = getMode();
+      if (mode === 'browsing') {
+        setMode('following');
+        startCollapseAnimation(() => {
+          windowManager.detachPageView();
+          windowManager.barView.webContents.send('clear-input');
+          windowManager.win.setIgnoreMouseEvents(true);
+          windowManager.win.setFocusable(false);
+        });
+      } else if (mode === 'engaged') {
+        disengagePill();
       }
     });
 
-    // Handle cancellation (Esc key) from search bar
-    ipcMain.on('cancel-search', () => {
-      disengagePill(overlayWindow, true);
-    });
-
+    // Tray Setup
     const iconPath = path.join(__dirname, 'icon.png');
     const trayIcon = nativeImage.createFromPath(iconPath);
     tray = new Tray(trayIcon);
@@ -88,21 +198,20 @@ if (!gotSingleInstanceLock) {
 
     const contextMenu = Menu.buildFromTemplate([
       {
-        label: 'Toggle Pill (Alt+C)',
+        label: 'Toggle Overlay (Alt+C)',
         click: () => toggleOverlay()
       },
       { type: 'separator' },
       {
         label: 'Quit Cue',
-        click: () => {
-          app.quit();
-        }
+        click: () => app.quit()
       }
     ]);
 
     tray.setContextMenu(contextMenu);
     tray.on('click', () => toggleOverlay());
 
+    // Global Shortcut Registration
     const registered = globalShortcut.register('Alt+C', () => {
       toggleOverlay();
     });
@@ -116,7 +225,7 @@ if (!gotSingleInstanceLock) {
   });
 
   app.on('will-quit', () => {
-    stopFollowing(overlayWindow);
+    stopTimer();
     globalShortcut.unregisterAll();
     if (tray && !tray.isDestroyed()) {
       tray.destroy();
@@ -124,7 +233,6 @@ if (!gotSingleInstanceLock) {
   });
 
   app.on('window-all-closed', (event) => {
-    // Prevent default quit on window close because Cue runs in the background.
     event.preventDefault();
   });
 }

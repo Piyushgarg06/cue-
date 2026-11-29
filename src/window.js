@@ -1,82 +1,204 @@
-const { BrowserWindow } = require('electron');
+const { BrowserWindow, WebContentsView } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { PILL_WIDTH, PILL_HEIGHT, PILL_RADIUS } = require('./constants');
+const {
+  PILL_WIDTH,
+  PILL_HEIGHT,
+  BAR_HEIGHT,
+  PANEL_WIDTH,
+  PANEL_HEIGHT
+} = require('./constants');
+const { formatDisplayUrl } = require('./url-parser');
 
 function createOverlayWindow() {
-  const rawUrl = process.env.CUE_URL ? process.env.CUE_URL.trim() : null;
-  const isCustomUrl = Boolean(rawUrl);
-
-  let targetUrl;
-  let allowedOrigin = null;
-
-  if (isCustomUrl) {
-    try {
-      const parsed = new URL(rawUrl);
-      targetUrl = parsed.href;
-      allowedOrigin = parsed.origin;
-    } catch {
-      targetUrl = pathToFileURL(path.join(__dirname, 'bar.html')).href;
-    }
-  } else {
-    targetUrl = pathToFileURL(path.join(__dirname, 'bar.html')).href;
-  }
-
-  // Preload is strictly scoped to the local bar.html search interface. Never attach to CUE_URL.
-  const preloadPath = isCustomUrl ? undefined : path.join(__dirname, 'preload.js');
-
   const win = new BrowserWindow({
     width: PILL_WIDTH,
     height: PILL_HEIGHT,
     useContentSize: true,
     frame: false,
+    transparent: true,
+    hasShadow: false,
     resizable: false,
     skipTaskbar: true,
     focusable: false,
     show: false,
-    transparent: true,
-    hasShadow: false,
     backgroundColor: '#00000000',
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      webSecurity: true,
-      preload: preloadPath
+      webSecurity: true
     }
   });
 
   win.setMenu(null);
-  // 'screen-saver' level ensures the overlay stays above fullscreen-windowed applications.
   win.setAlwaysOnTop(true, 'screen-saver');
-  // Pass mouse events through by default until hold-Ctrl engages.
   win.setIgnoreMouseEvents(true);
 
-  // Deny all attempts to spawn popups or secondary windows.
-  win.webContents.setWindowOpenHandler(() => {
-    return { action: 'deny' };
-  });
-
-  // Prevent navigation away from the loaded origin.
-  win.webContents.on('will-navigate', (event, navigationUrl) => {
-    try {
-      const navUrl = new URL(navigationUrl);
-      if (!allowedOrigin || navUrl.origin !== allowedOrigin) {
-        event.preventDefault();
-      }
-    } catch {
-      event.preventDefault();
+  // Bar View: hosts the search and address bar pill
+  const isCustomUrl = !!(process.env.CUE_URL && process.env.CUE_URL.trim());
+  const barView = new WebContentsView({
+    webPreferences: {
+      preload: isCustomUrl ? undefined : path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true
     }
   });
 
-  win.loadURL(targetUrl);
+  win.contentView.addChildView(barView);
+  barView.setBounds({ x: 0, y: 0, width: PILL_WIDTH, height: BAR_HEIGHT });
 
-  return win;
+  // Deny new windows from the bar
+  barView.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+
+  const barUrl = isCustomUrl
+    ? process.env.CUE_URL.trim()
+    : pathToFileURL(path.join(__dirname, 'bar.html')).href;
+
+  barView.webContents.loadURL(barUrl);
+
+  let pageView = null;
+
+  function attachPageView(targetUrl) {
+    detachPageView();
+
+    pageView = new WebContentsView({
+      webPreferences: {
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        webSecurity: true,
+        partition: 'persist:cue-browser',
+        devTools: false
+      }
+    });
+
+    // Solid background prevents transparent web pages from showing through to the desktop
+    pageView.setBackgroundColor('#ffffff');
+
+    win.contentView.addChildView(pageView);
+    pageView.setBounds({
+      x: 0,
+      y: BAR_HEIGHT,
+      width: PANEL_WIDTH,
+      height: PANEL_HEIGHT - BAR_HEIGHT
+    });
+
+    const web = pageView.webContents;
+
+    // Strict protocol whitelist: allow only http: and https:
+    web.on('will-navigate', (event, navUrl) => {
+      try {
+        const parsed = new URL(navUrl);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          event.preventDefault();
+        }
+      } catch {
+        event.preventDefault();
+      }
+    });
+
+    web.on('will-redirect', (event, navUrl) => {
+      try {
+        const parsed = new URL(navUrl);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          event.preventDefault();
+        }
+      } catch {
+        event.preventDefault();
+      }
+    });
+
+    // Single view navigation: open links with target=_blank in the same view
+    web.setWindowOpenHandler(({ url }) => {
+      try {
+        const parsed = new URL(url);
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          web.loadURL(url);
+        }
+      } catch {
+        // Disallowed
+      }
+      return { action: 'deny' };
+    });
+
+    // Deny all permission requests (camera, geolocation, notifications, etc.)
+    web.session.setPermissionRequestHandler((webContents, permission, callback) => {
+      callback(false);
+    });
+
+    web.session.setPermissionCheckHandler(() => false);
+
+    // Cancel all downloads
+    web.session.on('will-download', (event, item) => {
+      item.cancel();
+    });
+
+    // Synchronize address bar with navigations
+    const notifyUrlChange = (url) => {
+      if (!barView.webContents.isDestroyed()) {
+        barView.webContents.send('url-changed', {
+          fullUrl: url,
+          displayUrl: formatDisplayUrl(url)
+        });
+      }
+    };
+
+    web.on('did-navigate', (_e, url) => notifyUrlChange(url));
+    web.on('did-navigate-in-page', (_e, url) => notifyUrlChange(url));
+
+    web.on('did-start-loading', () => {
+      if (!barView.webContents.isDestroyed()) {
+        barView.webContents.send('loading-state', true);
+      }
+    });
+
+    web.on('did-stop-loading', () => {
+      if (!barView.webContents.isDestroyed()) {
+        barView.webContents.send('loading-state', false);
+      }
+    });
+
+    web.loadURL(targetUrl);
+    return pageView;
+  }
+
+  function detachPageView() {
+    if (pageView) {
+      try {
+        win.contentView.removeChildView(pageView);
+        pageView.webContents.close();
+      } catch {
+        // View was already destroyed
+      }
+      pageView = null;
+    }
+  }
+
+  function updateViewBounds(width, height) {
+    barView.setBounds({ x: 0, y: 0, width, height: BAR_HEIGHT });
+    if (pageView) {
+      pageView.setBounds({
+        x: 0,
+        y: BAR_HEIGHT,
+        width,
+        height: Math.max(0, height - BAR_HEIGHT)
+      });
+    }
+  }
+
+  return {
+    win,
+    barView,
+    getPageView: () => pageView,
+    attachPageView,
+    detachPageView,
+    updateViewBounds
+  };
 }
 
 module.exports = {
-  createOverlayWindow,
-  PILL_WIDTH,
-  PILL_HEIGHT,
-  PILL_RADIUS
+  createOverlayWindow
 };

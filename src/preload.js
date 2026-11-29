@@ -17,6 +17,16 @@ contextBridge.exposeInMainWorld('cue', {
       ipcRenderer.on('clear-input', () => callback());
     }
   },
+  onUrlChange: (callback) => {
+    if (typeof callback === 'function') {
+      ipcRenderer.on('url-changed', (_event, data) => callback(data));
+    }
+  },
+  onLoadingState: (callback) => {
+    if (typeof callback === 'function') {
+      ipcRenderer.on('loading-state', (_event, loading) => callback(loading));
+    }
+  },
   submit: (query) => {
     if (typeof query === 'string') {
       ipcRenderer.send('submit-query', query);

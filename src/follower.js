@@ -1,191 +1,386 @@
 const { screen } = require('electron');
-const koffi = require('koffi');
 const { computePosition } = require('./position');
-const { PILL_WIDTH, PILL_HEIGHT, CURSOR_OFFSET } = require('./constants');
+const { isCtrlDown } = require('./ctrl-detector');
+const {
+  PILL_WIDTH,
+  PILL_HEIGHT,
+  BAR_HEIGHT,
+  PANEL_WIDTH,
+  PANEL_HEIGHT,
+  CURSOR_OFFSET,
+  GROW_DURATION_MS,
+  SHRINK_DURATION_MS,
+  EXPAND_DURATION_MS,
+  COLLAPSE_DURATION_MS,
+  CTRL_HOLD_THRESHOLD_MS
+} = require('./constants');
 
-// Koffi prebuilt FFI for asynchronous virtual key state polling without native compilation tools.
-const user32 = koffi.load('user32.dll');
-const GetAsyncKeyState = user32.func('short __stdcall GetAsyncKeyState(int vKey)');
-
-const VK_CONTROL = 0x11;
-const POLL_INTERVAL_MS = 16;
-const GROW_DURATION_MS = 280;
-const CTRL_HOLD_THRESHOLD_MS = 250;
-const START_WIDTH = PILL_HEIGHT; // Starts as a circle/capsule with width equal to height (44px)
-const TARGET_WIDTH = PILL_WIDTH; // Expands rightward to 340px
+const POLL_INTERVAL_MS = 16; // ~60 Hz tick for responsive tracking and 60fps animations
 
 let timer = null;
-let lastX = null;
-let lastY = null;
-let lastW = null;
+let windowManager = null;
+let currentMode = 'hidden'; // 'hidden' | 'following' | 'engaged' | 'browsing'
 
-let isEngaged = false;
-let ctrlHeldStartTime = null;
-let animStartTime = null;
-let animCompleted = false;
-let frozenBounds = null;
+let activeAnimation = null; // { type, startTime, duration, startW, targetW, startH, targetH, anchorX, anchorY, onComplete }
+let ctrlHoldTime = 0;
+let lastBounds = { x: 0, y: 0, width: PILL_WIDTH, height: PILL_HEIGHT };
 
-function isCursorInside(rect, cursor) {
-  if (!rect || !cursor) return false;
-  return (
-    cursor.x >= rect.x &&
-    cursor.x <= rect.x + rect.width &&
-    cursor.y >= rect.y &&
-    cursor.y <= rect.y + rect.height
-  );
+function setWindowManager(wm) {
+  windowManager = wm;
 }
 
-function updateWindowPosition(win) {
+function getMode() {
+  return currentMode;
+}
+
+function setMode(mode) {
+  currentMode = mode;
+}
+
+// Ease out cubic: f(t) = 1 - (1 - t)^3
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - t, 3);
+}
+
+// Ease in cubic: f(t) = t^3
+function easeInCubic(t) {
+  return Math.pow(t, 2.5);
+}
+
+function startAppearAnimation(onComplete) {
+  const win = windowManager?.win;
   if (!win || win.isDestroyed()) return;
 
   const cursor = screen.getCursorScreenPoint();
-  // Most significant bit set indicates the key is currently held down.
-  const isCtrlDown = (GetAsyncKeyState(VK_CONTROL) & 0x8000) !== 0;
-
-  // 1. Hold Ctrl interaction state machine
-  if (!isEngaged) {
-    if (isCtrlDown) {
-      if (ctrlHeldStartTime === null) {
-        ctrlHeldStartTime = Date.now();
-      } else if (Date.now() - ctrlHeldStartTime >= CTRL_HOLD_THRESHOLD_MS) {
-        engagePill(win);
-        return;
-      }
-    } else {
-      ctrlHeldStartTime = null;
-    }
-  } else {
-    // While engaged, freeze in place. Disengage if cursor leaves pill while Ctrl is not held.
-    const isInside = isCursorInside(frozenBounds, cursor);
-    if (!isCtrlDown && !isInside) {
-      disengagePill(win, false);
-    }
-    return;
-  }
-
-  // 2. Compute anchor position based on full pill dimensions so the left edge remains steady
   const display = screen.getDisplayNearestPoint(cursor);
-  const workArea = display.workArea;
-
-  const { x, y } = computePosition({
+  const fullPos = computePosition({
     cursor,
     size: { width: PILL_WIDTH, height: PILL_HEIGHT },
-    workArea,
+    workArea: display.workArea,
     offset: CURSOR_OFFSET
   });
 
-  // 3. Compute ease-out cubic grow animation progress
-  let currentWidth = TARGET_WIDTH;
-  if (!animCompleted && animStartTime !== null) {
-    const elapsed = Date.now() - animStartTime;
-    if (elapsed >= GROW_DURATION_MS) {
-      animCompleted = true;
-      currentWidth = TARGET_WIDTH;
-    } else {
-      const t = Math.min(1, elapsed / GROW_DURATION_MS);
-      // Ease-out cubic formula: 1 - (1 - t)^3
-      const progress = 1 - Math.pow(1 - t, 3);
-      currentWidth = Math.round(START_WIDTH + (TARGET_WIDTH - START_WIDTH) * progress);
-    }
-  }
+  const isFlippedLeft = fullPos.x < cursor.x;
 
-  if (x !== lastX || y !== lastY || currentWidth !== lastW) {
-    lastX = x;
-    lastY = y;
-    lastW = currentWidth;
-    win.setBounds({ x, y, width: currentWidth, height: PILL_HEIGHT });
-  }
-}
-
-function engagePill(win) {
-  if (isEngaged || !win || win.isDestroyed()) return;
-  isEngaged = true;
-  animCompleted = true;
-  lastW = TARGET_WIDTH;
-
-  const bounds = win.getBounds();
-  frozenBounds = {
-    x: lastX !== null ? lastX : bounds.x,
-    y: lastY !== null ? lastY : bounds.y,
-    width: TARGET_WIDTH,
-    height: PILL_HEIGHT
+  activeAnimation = {
+    type: 'appear',
+    startTime: Date.now(),
+    duration: GROW_DURATION_MS,
+    startW: PILL_HEIGHT, // 44px circle at start
+    targetW: PILL_WIDTH, // 340px capsule at end
+    isFlippedLeft,
+    fullPos,
+    onComplete
   };
-
-  win.setBounds(frozenBounds);
-  win.setIgnoreMouseEvents(false);
-  win.setFocusable(true);
-  win.focus();
-
-  if (win.webContents) {
-    win.webContents.send('focus-input');
-  }
-}
-
-function disengagePill(win, clearInput = false) {
-  if (!isEngaged || !win || win.isDestroyed()) return;
-  isEngaged = false;
-  ctrlHeldStartTime = null;
-  frozenBounds = null;
 
   win.setIgnoreMouseEvents(true);
   win.setFocusable(false);
+  win.showInactive();
+  startTimer();
+}
 
-  if (clearInput && win.webContents) {
-    win.webContents.send('clear-input');
+function startDisappearAnimation(onComplete) {
+  const win = windowManager?.win;
+  if (!win || win.isDestroyed()) {
+    if (onComplete) onComplete();
+    return;
   }
 
-  updateWindowPosition(win);
+  const cursor = screen.getCursorScreenPoint();
+  const currentBounds = win.getBounds();
+  const isFlippedLeft = currentBounds.x < cursor.x;
+
+  activeAnimation = {
+    type: 'disappear',
+    startTime: Date.now(),
+    duration: SHRINK_DURATION_MS,
+    startW: currentBounds.width || PILL_WIDTH,
+    targetW: PILL_HEIGHT, // Shrink back down to 44px at cursor
+    isFlippedLeft,
+    anchorPos: { x: currentBounds.x, y: currentBounds.y },
+    onComplete
+  };
+
+  win.setIgnoreMouseEvents(true);
+  startTimer();
 }
 
-function startFollowing(win) {
+function startExpandAnimation(onComplete) {
+  const win = windowManager?.win;
+  if (!win || win.isDestroyed()) return;
+
+  const cursor = screen.getCursorScreenPoint();
+  const display = screen.getDisplayNearestPoint(cursor);
+  const currentBounds = win.getBounds();
+
+  // Compute final panel position to ensure 440x560 fits cleanly in display workArea
+  const panelPos = computePosition({
+    cursor: { x: currentBounds.x, y: currentBounds.y },
+    size: { width: PANEL_WIDTH, height: PANEL_HEIGHT },
+    workArea: display.workArea,
+    offset: 0
+  });
+
+  activeAnimation = {
+    type: 'expand',
+    startTime: Date.now(),
+    duration: EXPAND_DURATION_MS,
+    startW: PILL_WIDTH,
+    targetW: PANEL_WIDTH,
+    startH: PILL_HEIGHT,
+    targetH: PANEL_HEIGHT,
+    startX: currentBounds.x,
+    targetX: panelPos.x,
+    startY: currentBounds.y,
+    targetY: panelPos.y,
+    onComplete
+  };
+
+  startTimer();
+}
+
+function startCollapseAnimation(onComplete) {
+  const win = windowManager?.win;
+  if (!win || win.isDestroyed()) return;
+
+  const currentBounds = win.getBounds();
+
+  activeAnimation = {
+    type: 'collapse',
+    startTime: Date.now(),
+    duration: COLLAPSE_DURATION_MS,
+    startW: currentBounds.width,
+    targetW: PILL_WIDTH,
+    startH: currentBounds.height,
+    targetH: PILL_HEIGHT,
+    targetX: currentBounds.x,
+    targetY: currentBounds.y,
+    onComplete
+  };
+
+  startTimer();
+}
+
+function tick() {
+  const win = windowManager?.win;
+  if (!win || win.isDestroyed()) {
+    stopTimer();
+    return;
+  }
+
+  const now = Date.now();
+
+  // 1. Handle Active Animations
+  if (activeAnimation) {
+    const { type, startTime, duration, onComplete } = activeAnimation;
+    const elapsed = now - startTime;
+    const t = Math.min(1, elapsed / duration);
+
+    if (type === 'appear') {
+      const progress = easeOutCubic(t);
+      const w = Math.round(activeAnimation.startW + (activeAnimation.targetW - activeAnimation.startW) * progress);
+
+      // Re-evaluate cursor in case cursor moved during appear
+      const cursor = screen.getCursorScreenPoint();
+      const display = screen.getDisplayNearestPoint(cursor);
+      const fullPos = computePosition({
+        cursor,
+        size: { width: PILL_WIDTH, height: PILL_HEIGHT },
+        workArea: display.workArea,
+        offset: CURSOR_OFFSET
+      });
+
+      const x = fullPos.x > cursor.x
+        ? fullPos.x
+        : (fullPos.x + PILL_WIDTH - w);
+
+      win.setBounds({ x, y: fullPos.y, width: w, height: PILL_HEIGHT });
+      windowManager.updateViewBounds(w, PILL_HEIGHT);
+      lastBounds = { x, y: fullPos.y, width: w, height: PILL_HEIGHT };
+
+      if (t >= 1) {
+        activeAnimation = null;
+        win.setBounds({ x: fullPos.x, y: fullPos.y, width: PILL_WIDTH, height: PILL_HEIGHT });
+        windowManager.updateViewBounds(PILL_WIDTH, PILL_HEIGHT);
+        lastBounds = { x: fullPos.x, y: fullPos.y, width: PILL_WIDTH, height: PILL_HEIGHT };
+        if (onComplete) onComplete();
+      }
+      return;
+    }
+
+    if (type === 'disappear') {
+      const progress = easeInCubic(t);
+      const w = Math.round(activeAnimation.startW - (activeAnimation.startW - activeAnimation.targetW) * progress);
+
+      const cursor = screen.getCursorScreenPoint();
+      const display = screen.getDisplayNearestPoint(cursor);
+      const fullPos = computePosition({
+        cursor,
+        size: { width: PILL_WIDTH, height: PILL_HEIGHT },
+        workArea: display.workArea,
+        offset: CURSOR_OFFSET
+      });
+
+      // Disappear towards the cursor
+      const x = fullPos.x > cursor.x
+        ? fullPos.x
+        : (fullPos.x + PILL_WIDTH - w);
+
+      win.setBounds({ x, y: fullPos.y, width: w, height: PILL_HEIGHT });
+      windowManager.updateViewBounds(w, PILL_HEIGHT);
+
+      if (t >= 1) {
+        activeAnimation = null;
+        win.hide();
+        stopTimer();
+        if (onComplete) onComplete();
+      }
+      return;
+    }
+
+    if (type === 'expand') {
+      const progress = easeOutCubic(t);
+      const w = Math.round(activeAnimation.startW + (activeAnimation.targetW - activeAnimation.startW) * progress);
+      const h = Math.round(activeAnimation.startH + (activeAnimation.targetH - activeAnimation.startH) * progress);
+      const x = Math.round(activeAnimation.startX + (activeAnimation.targetX - activeAnimation.startX) * progress);
+      const y = Math.round(activeAnimation.startY + (activeAnimation.targetY - activeAnimation.startY) * progress);
+
+      win.setBounds({ x, y, width: w, height: h });
+      windowManager.updateViewBounds(w, h);
+      lastBounds = { x, y, width: w, height: h };
+
+      if (t >= 1) {
+        const { targetX, targetY, onComplete } = activeAnimation;
+        activeAnimation = null;
+        win.setBounds({
+          x: targetX,
+          y: targetY,
+          width: PANEL_WIDTH,
+          height: PANEL_HEIGHT
+        });
+        windowManager.updateViewBounds(PANEL_WIDTH, PANEL_HEIGHT);
+        lastBounds = { x: targetX, y: targetY, width: PANEL_WIDTH, height: PANEL_HEIGHT };
+        if (onComplete) onComplete();
+      }
+      return;
+    }
+
+    if (type === 'collapse') {
+      const progress = easeOutCubic(t);
+      const w = Math.round(activeAnimation.startW - (activeAnimation.startW - activeAnimation.targetW) * progress);
+      const h = Math.round(activeAnimation.startH - (activeAnimation.startH - activeAnimation.targetH) * progress);
+
+      win.setBounds({ x: activeAnimation.targetX, y: activeAnimation.targetY, width: w, height: h });
+      windowManager.updateViewBounds(w, h);
+      lastBounds = { x: activeAnimation.targetX, y: activeAnimation.targetY, width: w, height: h };
+
+      if (t >= 1) {
+        const { targetX, targetY, onComplete } = activeAnimation;
+        activeAnimation = null;
+        win.setBounds({
+          x: targetX,
+          y: targetY,
+          width: PILL_WIDTH,
+          height: PILL_HEIGHT
+        });
+        windowManager.updateViewBounds(PILL_WIDTH, PILL_HEIGHT);
+        lastBounds = { x: targetX, y: targetY, width: PILL_WIDTH, height: PILL_HEIGHT };
+        if (onComplete) onComplete();
+      }
+      return;
+    }
+  }
+
+  // 2. State-Specific Tracking & Input Polling
+  if (currentMode === 'following') {
+    const cursor = screen.getCursorScreenPoint();
+    const display = screen.getDisplayNearestPoint(cursor);
+    const pos = computePosition({
+      cursor,
+      size: { width: PILL_WIDTH, height: PILL_HEIGHT },
+      workArea: display.workArea,
+      offset: CURSOR_OFFSET
+    });
+
+    if (pos.x !== lastBounds.x || pos.y !== lastBounds.y) {
+      lastBounds.x = pos.x;
+      lastBounds.y = pos.y;
+      win.setBounds({ x: pos.x, y: pos.y, width: PILL_WIDTH, height: PILL_HEIGHT });
+    }
+
+    // Hold Ctrl Detection
+    if (isCtrlDown()) {
+      ctrlHoldTime += POLL_INTERVAL_MS;
+      if (ctrlHoldTime >= CTRL_HOLD_THRESHOLD_MS) {
+        ctrlHoldTime = 0;
+        if (typeof onHoldCtrlEngage === 'function') {
+          onHoldCtrlEngage();
+        }
+      }
+    } else {
+      ctrlHoldTime = 0;
+    }
+  } else if (currentMode === 'engaged') {
+    // While engaged, if Ctrl is released and cursor leaves pill -> disengage
+    if (!isCtrlDown()) {
+      const cursor = screen.getCursorScreenPoint();
+      const bounds = win.getBounds();
+      const isInside = (
+        cursor.x >= bounds.x && cursor.x <= bounds.x + bounds.width &&
+        cursor.y >= bounds.y && cursor.y <= bounds.y + bounds.height
+      );
+      if (!isInside) {
+        if (typeof onHoldCtrlDisengage === 'function') {
+          onHoldCtrlDisengage();
+        }
+      }
+    }
+  }
+}
+
+let onHoldCtrlEngage = null;
+let onHoldCtrlDisengage = null;
+
+function setHoldCtrlCallbacks(onEngage, onDisengage) {
+  onHoldCtrlEngage = onEngage;
+  onHoldCtrlDisengage = onDisengage;
+}
+
+function startTimer() {
   if (timer) return;
-  isEngaged = false;
-  ctrlHeldStartTime = null;
-  animCompleted = false;
-  animStartTime = Date.now();
-  lastX = null;
-  lastY = null;
-  lastW = START_WIDTH;
-
-  updateWindowPosition(win);
-  timer = setInterval(() => {
-    updateWindowPosition(win);
-  }, POLL_INTERVAL_MS);
+  timer = setInterval(tick, POLL_INTERVAL_MS);
 }
 
-function stopFollowing(win) {
+function stopTimer() {
   if (timer) {
     clearInterval(timer);
     timer = null;
   }
-  if (isEngaged && win && !win.isDestroyed()) {
-    win.setIgnoreMouseEvents(true);
-    win.setFocusable(false);
-  }
-  isEngaged = false;
-  ctrlHeldStartTime = null;
-  animStartTime = null;
-  animCompleted = false;
-  frozenBounds = null;
-  lastX = null;
-  lastY = null;
-  lastW = null;
+  ctrlHoldTime = 0;
 }
 
-function isFollowing() {
+function isTimerRunning() {
   return timer !== null;
 }
 
-function isEngagedMode() {
-  return isEngaged;
+function cancelAnimations() {
+  activeAnimation = null;
 }
 
-function setupDisplayListeners(win) {
+function setupDisplayListeners() {
   const onDisplayChange = () => {
-    if (isFollowing() && !isEngaged && win && !win.isDestroyed() && win.isVisible()) {
-      lastX = null;
-      lastY = null;
-      updateWindowPosition(win);
+    if (currentMode === 'following' && windowManager?.win && !windowManager.win.isDestroyed()) {
+      const cursor = screen.getCursorScreenPoint();
+      const display = screen.getDisplayNearestPoint(cursor);
+      const pos = computePosition({
+        cursor,
+        size: { width: PILL_WIDTH, height: PILL_HEIGHT },
+        workArea: display.workArea,
+        offset: CURSOR_OFFSET
+      });
+      lastBounds.x = pos.x;
+      lastBounds.y = pos.y;
+      windowManager.win.setBounds({ x: pos.x, y: pos.y, width: PILL_WIDTH, height: PILL_HEIGHT });
     }
   };
 
@@ -195,15 +390,18 @@ function setupDisplayListeners(win) {
 }
 
 module.exports = {
-  startFollowing,
-  stopFollowing,
-  updateWindowPosition,
-  engagePill,
-  disengagePill,
-  isFollowing,
-  isEngagedMode,
+  setWindowManager,
+  getMode,
+  setMode,
+  startAppearAnimation,
+  startDisappearAnimation,
+  startExpandAnimation,
+  startCollapseAnimation,
+  cancelAnimations,
+  startTimer,
+  stopTimer,
+  isTimerRunning,
+  setHoldCtrlCallbacks,
   setupDisplayListeners,
-  POLL_INTERVAL_MS,
-  GROW_DURATION_MS,
-  CTRL_HOLD_THRESHOLD_MS
+  POLL_INTERVAL_MS
 };

@@ -1,16 +1,18 @@
+const SEARCH_ENGINE_PREFIX = 'https://www.google.com/search?q=';
+
 /**
  * Resolves user input from the search pill into a target destination URL.
- * Placeholder implementation until multi-provider routing is added.
+ * Disallowed schemes (javascript:, file:, data:, about:) are treated as search queries.
  *
  * @param {string} rawInput
  * @returns {string|null} Fully-qualified http/https URL string or null if empty.
  */
-function resolveSearchOrUrl(rawInput) {
+function resolveUrl(rawInput) {
   if (typeof rawInput !== 'string') return null;
   const text = rawInput.trim();
   if (!text) return null;
 
-  // 1. Explicit http:// or https:// scheme
+  // Explicit http:// or https:// scheme
   if (/^https?:\/\//i.test(text)) {
     try {
       const parsed = new URL(text);
@@ -18,26 +20,66 @@ function resolveSearchOrUrl(rawInput) {
         return parsed.href;
       }
     } catch {
-      // Invalid URL syntax, fall through to search engine query.
+      return `${SEARCH_ENGINE_PREFIX}${encodeURIComponent(text)}`;
     }
   }
 
-  // 2. Single token containing a dot with no spaces (e.g. example.com or news.ycombinator.com)
-  if (!/\s/.test(text) && text.includes('.') && !text.startsWith('.') && !text.endsWith('.')) {
-    try {
-      const parsed = new URL('https://' + text);
-      if (parsed.protocol === 'https:' && parsed.hostname.includes('.')) {
+  // Disallowed explicit schemes (e.g. javascript:, file:, data:, chrome:, about:)
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//i.test(text) || /^(javascript|file|data|chrome|about):/i.test(text)) {
+    return `${SEARCH_ENGINE_PREFIX}${encodeURIComponent(text)}`;
+  }
+
+  // Single token with no spaces
+  if (!/\s/.test(text)) {
+    const isLocalhost = /^localhost(:\d+)?(\/.*)?$/i.test(text);
+    const isIpv4 = /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(:\d+)?(\/.*)?$/.test(text);
+    if (isLocalhost || isIpv4) {
+      try {
+        const parsed = new URL(`http://${text}`);
         return parsed.href;
+      } catch {
+        // Fall through
       }
-    } catch {
-      // Fall through to search engine query.
+    }
+
+    if (text.includes('.') && !text.startsWith('.') && !text.endsWith('.')) {
+      try {
+        const parsed = new URL(`https://${text}`);
+        if (parsed.hostname.includes('.')) {
+          return parsed.href;
+        }
+      } catch {
+        // Fall through
+      }
     }
   }
 
-  // 3. Fallback to Google search
-  return `https://www.google.com/search?q=${encodeURIComponent(text)}`;
+  return `${SEARCH_ENGINE_PREFIX}${encodeURIComponent(text)}`;
+}
+
+/**
+ * Formats a loaded URL for clean display in the search bar:
+ * Shows host plus path, strips scheme and leading www.
+ *
+ * @param {string} rawUrl
+ * @returns {string}
+ */
+function formatDisplayUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    let host = parsed.hostname.replace(/^www\./i, '');
+    if (parsed.port) host += `:${parsed.port}`;
+    let pathAndQuery = parsed.pathname + parsed.search;
+    if (pathAndQuery === '/') pathAndQuery = '';
+    return `${host}${pathAndQuery}`;
+  } catch {
+    return rawUrl || '';
+  }
 }
 
 module.exports = {
-  resolveSearchOrUrl
+  resolveUrl,
+  resolveSearchOrUrl: resolveUrl,
+  formatDisplayUrl,
+  SEARCH_ENGINE_PREFIX
 };

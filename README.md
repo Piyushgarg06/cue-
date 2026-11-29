@@ -1,8 +1,8 @@
 # Cue
 
-Cue is a small Windows utility that displays a frameless, always-on-top, click-through browser pill attached to the mouse cursor. It runs in the background and toggles visibility via a global shortcut.
+Cue is a Windows utility that renders a frameless, always-on-top, click-through browser pill attached to the mouse cursor. It runs in the background and toggles visibility via a global shortcut.
 
-The pill renders a 340 x 44 px crystal iOS-style glass search bar with a live pointer-color theme, an ease-out cubic grow animation on show, and an interactive hold-Ctrl mode.
+The pill renders a 340 x 44 px translucent dark glass search bar with a live pointer-color theme, smooth cursor-anchored appear and disappear animations, hold-Ctrl interaction, and an embedded browser that expands downward into a 440 x 560 page panel.
 
 ## Running
 
@@ -18,11 +18,28 @@ npm start
 
 ## Shortcuts and Interaction
 
-- **Alt+C**: Toggles the search pill between visible and hidden immediately.
-- **Hold Ctrl (~250 ms)**: Freezes the pill in place, stops ignoring mouse events, becomes focusable, and focuses the search input. The user can type, edit text, press Enter to submit, or press Esc to cancel and clear.
-  - Releasing Ctrl while the cursor is inside the pill keeps it interactive.
+- **Alt+C**: Toggles the search pill.
+  - **Appear**: Emerges directly out of the cursor position, smoothly expanding from a 44 px circle to a 340 px capsule toward the right.
+  - **Disappear**: Closes toward the left, smoothly shrinking back into the cursor before disappearing.
+- **Hold Ctrl (~250 ms)**: Freezes the pill in place, stops ignoring mouse events, becomes focusable, and focuses the search input.
+  - Releasing Ctrl while the cursor is inside the pill keeps it interactive so the user can type and click.
   - Moving the cursor outside the pill while Ctrl is not held immediately disengages interactive mode and resumes cursor tracking.
+- **Enter (in search bar)**: Resolves the input (direct URL, localhost/IPv4, or Google search query) and expands downward into the 440 x 560 page panel with an embedded Chromium browser.
+- **Esc**: Collapses the browser panel back into the 340 x 44 cursor-attached pill, destroying the active page view to stop media and free memory.
 - If Alt+C cannot be registered (e.g. claimed by another application), an error dialog is displayed.
+
+## Browser Navigation Shortcuts
+
+While in browsing mode:
+
+| Shortcut | Action |
+|---|---|
+| **Esc** | Collapse panel back to pill and resume following cursor |
+| **Ctrl+L** | Focus search/address bar and select all |
+| **Alt+Left** | Navigate back |
+| **Alt+Right** | Navigate forward |
+| **F5 / Ctrl+R** | Reload page |
+| **Ctrl+Shift+R** | Reload page ignoring cache |
 
 ## Configuration
 
@@ -47,8 +64,8 @@ Cue accepts a single environment variable:
 
 ## Known Limitations
 
+- **Google Sign-In**: Google accounts and certain security-hardened identity providers detect embedded Electron/Chromium environments and may refuse web sign-in without external OAuth flows.
+- **Blocked Downloads**: Downloads are automatically canceled in `will-download` as no download manager UI is provided in this release.
 - **Focus Return on Disengage**: When Hold-Ctrl engages, Windows transfers focus to the pill window. On disengage, Windows does not reliably return focus to the previously active application automatically.
-- **Ctrl Key Hold Collisions**: Holding the Ctrl key for more than 250 ms while the pill is visible will trigger engagement.
-- **Glass Look Implementation**: Windows 11 DWM `backgroundMaterial: 'acrylic'` cannot natively clip to arbitrary 22px capsule radius curves without rectangular bounding boxes or 1-bit jagged mask aliasing. Option 2 (a transparent window with subpixel-antialiased CSS glass styling, translucent fill, light border, and top specular highlight) is shipped for clean visual rendering.
-- **Display Scaling (DPI)**: On Windows displays with non-integer scaling factors (such as 150%), reported window bounds may round by 1 DIP due to DWM compositor metrics, while the content dimensions remain fixed at 340 x 44 px.
-- **Single Monitor Tested**: Verified on Windows 11 Build 26300 with primary 1280x800 display at 150% scaling. Multi-monitor mixed-DPI handling is implemented via `screen.getDisplayNearestPoint` and `screen` event listeners, but requires external hardware to test live.
+- **Alt Menu Interception**: Applications that use the single `Alt` key to focus their menubar (such as Notepad or File Explorer) may activate their menu bar when `Alt+C` is pressed if the OS emits the `Alt` keydown before the shortcut handler intercepts it.
+- **Multi-Monitor Testing**: Verified on Windows 11 Build 26300 with primary 1280x800 display at 150% scaling. Multi-monitor mixed-DPI handling is implemented via `screen.getDisplayNearestPoint` and `screen` event listeners.
