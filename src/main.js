@@ -1,12 +1,14 @@
-const { app, globalShortcut, dialog, Tray, Menu, nativeImage } = require('electron');
+const { app, globalShortcut, dialog, Tray, Menu, nativeImage, ipcMain, shell } = require('electron');
 const path = require('path');
 const { createOverlayWindow } = require('./window');
 const {
   startFollowing,
   stopFollowing,
-  updateWindowPosition,
+  disengagePill,
   setupDisplayListeners
 } = require('./follower');
+const { readPointerTheme, getCachedTheme } = require('./pointer-theme');
+const { resolveSearchOrUrl } = require('./url-parser');
 
 // Enforce single instance lock to prevent duplicate background instances.
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -17,16 +19,26 @@ if (!gotSingleInstanceLock) {
   let tray = null;
   let isToggling = false;
 
+  function sendTheme(theme) {
+    if (overlayWindow && !overlayWindow.isDestroyed() && overlayWindow.webContents) {
+      overlayWindow.webContents.send('theme-changed', theme);
+    }
+  }
+
   function toggleOverlay() {
     if (isToggling || !overlayWindow || overlayWindow.isDestroyed()) return;
     isToggling = true;
     try {
       if (overlayWindow.isVisible()) {
-        stopFollowing();
+        stopFollowing(overlayWindow);
         overlayWindow.hide();
       } else {
-        // Position window immediately at cursor before making visible to avoid flash at previous coordinates.
-        updateWindowPosition(overlayWindow);
+        // Read theme asynchronously before grow animation starts, falling back to cached value if >100ms.
+        sendTheme(getCachedTheme());
+        readPointerTheme((freshTheme) => {
+          sendTheme(freshTheme);
+        });
+
         overlayWindow.showInactive();
         startFollowing(overlayWindow);
       }
@@ -43,6 +55,32 @@ if (!gotSingleInstanceLock) {
     overlayWindow = createOverlayWindow();
     setupDisplayListeners(overlayWindow);
 
+    overlayWindow.webContents.on('did-finish-load', () => {
+      sendTheme(getCachedTheme());
+    });
+
+    // Handle search query submission from the search bar
+    ipcMain.on('submit-query', async (_event, rawText) => {
+      const targetUrl = resolveSearchOrUrl(rawText);
+      disengagePill(overlayWindow, true);
+
+      if (targetUrl) {
+        try {
+          const parsed = new URL(targetUrl);
+          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+            await shell.openExternal(targetUrl);
+          }
+        } catch {
+          // Discard invalid protocol submissions.
+        }
+      }
+    });
+
+    // Handle cancellation (Esc key) from search bar
+    ipcMain.on('cancel-search', () => {
+      disengagePill(overlayWindow, true);
+    });
+
     const iconPath = path.join(__dirname, 'icon.png');
     const trayIcon = nativeImage.createFromPath(iconPath);
     tray = new Tray(trayIcon);
@@ -50,7 +88,7 @@ if (!gotSingleInstanceLock) {
 
     const contextMenu = Menu.buildFromTemplate([
       {
-        label: 'Toggle Overlay (Alt+C)',
+        label: 'Toggle Pill (Alt+C)',
         click: () => toggleOverlay()
       },
       { type: 'separator' },
@@ -78,7 +116,7 @@ if (!gotSingleInstanceLock) {
   });
 
   app.on('will-quit', () => {
-    stopFollowing();
+    stopFollowing(overlayWindow);
     globalShortcut.unregisterAll();
     if (tray && !tray.isDestroyed()) {
       tray.destroy();
