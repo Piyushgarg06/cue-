@@ -16,7 +16,7 @@ const {
 } = require('./follower');
 const { transition } = require('./state');
 const { resolveUrl } = require('./url-parser');
-const { readPointerTheme } = require('./theme');
+const { readPointerTheme } = require('./pointer-theme');
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {

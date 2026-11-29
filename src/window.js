@@ -35,6 +35,10 @@ function createOverlayWindow() {
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setIgnoreMouseEvents(true);
 
+  if (win.contentView && typeof win.contentView.setBackgroundColor === 'function') {
+    win.contentView.setBackgroundColor('#00000000');
+  }
+
   // Bar View: hosts the search and address bar pill
   const isCustomUrl = !!(process.env.CUE_URL && process.env.CUE_URL.trim());
   const barView = new WebContentsView({
@@ -46,6 +50,14 @@ function createOverlayWindow() {
       webSecurity: true
     }
   });
+
+  // Explicit transparent background prevents Chromium from painting an opaque white rectangle
+  barView.setBackgroundColor('#00000000');
+
+  // Native capsule clipping for the pill shape
+  if (typeof barView.setBorderRadius === 'function') {
+    barView.setBorderRadius(PILL_RADIUS);
+  }
 
   win.contentView.addChildView(barView);
   barView.setBounds({ x: 0, y: 0, width: PILL_WIDTH, height: BAR_HEIGHT });
