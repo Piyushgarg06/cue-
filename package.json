@@ -1,0 +1,13 @@
+{
+  "name": "cue",
+  "version": "0.1.0",
+  "description": "Frameless, always-on-top, click-through cursor-attached overlay",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/position.test.js"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0"
+  }
+}
