@@ -4,6 +4,7 @@ const { pathToFileURL } = require('url');
 const {
   PILL_WIDTH,
   PILL_HEIGHT,
+  PILL_RADIUS,
   BAR_HEIGHT,
   PANEL_WIDTH,
   PANEL_HEIGHT
