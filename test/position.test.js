@@ -1,9 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { computePosition } = require('../src/position');
+const { PILL_WIDTH, PILL_HEIGHT, CURSOR_OFFSET } = require('../src/constants');
 
-const DEFAULT_SIZE = { width: 440, height: 560 };
-const DEFAULT_OFFSET = 16;
+const DEFAULT_SIZE = { width: PILL_WIDTH, height: PILL_HEIGHT };
+const DEFAULT_OFFSET = CURSOR_OFFSET;
 const STD_WORK_AREA = { x: 0, y: 0, width: 1920, height: 1080 };
 
 function rectContainsCursor(rect, cursor) {
@@ -15,22 +16,7 @@ function rectContainsCursor(rect, cursor) {
   );
 }
 
-test('centre of workArea with ample height places window at bottom-right of cursor', () => {
-  const workArea = { x: 0, y: 0, width: 1920, height: 1200 };
-  const cursor = { x: 960, y: 600 };
-  const pos = computePosition({
-    cursor,
-    size: DEFAULT_SIZE,
-    workArea,
-    offset: DEFAULT_OFFSET
-  });
-
-  assert.equal(pos.x, cursor.x + DEFAULT_OFFSET);
-  assert.equal(pos.y, cursor.y + DEFAULT_OFFSET);
-  assert.equal(rectContainsCursor({ ...pos, ...DEFAULT_SIZE }, cursor), false);
-});
-
-test('centre of 1920x1080 flips above due to height and clamps cleanly without containing cursor', () => {
+test('centre of workArea places pill at bottom-right of cursor', () => {
   const cursor = { x: 960, y: 540 };
   const pos = computePosition({
     cursor,
@@ -40,8 +26,7 @@ test('centre of 1920x1080 flips above due to height and clamps cleanly without c
   });
 
   assert.equal(pos.x, cursor.x + DEFAULT_OFFSET);
-  assert.ok(pos.y >= STD_WORK_AREA.y);
-  assert.ok(pos.y + DEFAULT_SIZE.height <= STD_WORK_AREA.y + STD_WORK_AREA.height);
+  assert.equal(pos.y, cursor.y + DEFAULT_OFFSET);
   assert.equal(rectContainsCursor({ ...pos, ...DEFAULT_SIZE }, cursor), false);
 });
 
@@ -173,9 +158,9 @@ test('second display with different origin and size', () => {
   assert.equal(rectContainsCursor({ ...brPos, ...DEFAULT_SIZE }, brCursor), false);
 });
 
-test('display smaller than the window clamps to workArea without throwing', () => {
-  const smallWorkArea = { x: 50, y: 50, width: 300, height: 400 };
-  const cursor = { x: 150, y: 200 };
+test('display smaller than the pill clamps to workArea without throwing', () => {
+  const smallWorkArea = { x: 50, y: 50, width: 200, height: 30 };
+  const cursor = { x: 100, y: 60 };
 
   const pos = computePosition({
     cursor,

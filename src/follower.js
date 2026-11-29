@@ -1,8 +1,8 @@
 const { screen } = require('electron');
 const { computePosition } = require('./position');
-const { WINDOW_WIDTH, WINDOW_HEIGHT } = require('./window');
+const { PILL_WIDTH, PILL_HEIGHT, CURSOR_OFFSET } = require('./constants');
 
-const OFFSET = 16;
+const OFFSET = CURSOR_OFFSET;
 // 16 ms (~60 Hz) provides smooth cursor-attached tracking while avoiding unnecessary timer wakeups and CPU overhead.
 const POLL_INTERVAL_MS = 16;
 
@@ -19,7 +19,7 @@ function updateWindowPosition(win) {
 
   const { x, y } = computePosition({
     cursor,
-    size: { width: WINDOW_WIDTH, height: WINDOW_HEIGHT },
+    size: { width: PILL_WIDTH, height: PILL_HEIGHT },
     workArea,
     offset: OFFSET
   });
@@ -29,7 +29,7 @@ function updateWindowPosition(win) {
     lastX = x;
     lastY = y;
     // Always call setBounds with fixed dimensions to prevent Windows DPI drift across displays.
-    win.setBounds({ x, y, width: WINDOW_WIDTH, height: WINDOW_HEIGHT });
+    win.setBounds({ x, y, width: PILL_WIDTH, height: PILL_HEIGHT });
   }
 }
 

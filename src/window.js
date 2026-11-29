@@ -1,15 +1,13 @@
 const { BrowserWindow } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
-
-const WINDOW_WIDTH = 440;
-const WINDOW_HEIGHT = 560;
+const { PILL_WIDTH, PILL_HEIGHT, PILL_RADIUS } = require('./constants');
 
 function createOverlayWindow() {
   // Direct BrowserWindow loading avoids layer synchronization overhead and compositor artifacts on Windows.
   const win = new BrowserWindow({
-    width: WINDOW_WIDTH,
-    height: WINDOW_HEIGHT,
+    width: PILL_WIDTH,
+    height: PILL_HEIGHT,
     useContentSize: true,
     frame: false,
     resizable: false,
@@ -73,6 +71,7 @@ function createOverlayWindow() {
 
 module.exports = {
   createOverlayWindow,
-  WINDOW_WIDTH,
-  WINDOW_HEIGHT
+  PILL_WIDTH,
+  PILL_HEIGHT,
+  PILL_RADIUS
 };
