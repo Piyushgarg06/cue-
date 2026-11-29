@@ -1,16 +1,27 @@
-# Cue
+# Cue 0.4: Provider Prompt Launcher
 
-Cue is a Windows utility that renders a frameless, always-on-top, click-through browser pill attached to the mouse cursor. It runs in the background and toggles visibility via a global shortcut.
+Cue is a Windows desktop utility that renders a frameless, always-on-top, click-through AI launcher attached to the mouse cursor.
 
-The pill renders a 340 x 44 px translucent glass AI prompt bar with live system theme detection, dark/light mode toggle with a modern animated moon icon, instant typing upon summon, and an embedded browser supporting direct prompts to **ChatGPT**, **Gemini**, **Claude**, and **Qwen**.
+Instead of a generic mini-browser or a mock lookalike search bar, Cue hosts your default LLM provider (**Google Gemini**) directly in the background. Pressing `Alt+C` brings up only the provider's **own authentic prompt area** (the wide, dark rounded capsule with the `+` button, the "Ask Gemini" placeholder, and the microphone button).
 
-## First Launch & Onboarding
+## Architecture
 
-When Cue is first summoned:
-- **Zero-Cloud Privacy**: Displays our Gen-Z local assurance: *"no cap fr fr 🔒 we don't own data centers so your data is not being stored anywhere. zero servers, 100% on your machine."*
-- **Local Account**: Quick profile creation stored strictly on your local device.
-- **Provider Chooser**: Select your default AI provider (**ChatGPT**, **Gemini**, **Claude**, or **Qwen**) with official SVG logos.
-- **Live Provider Switcher**: Click the provider icon directly inside the prompt bar anytime to switch LLMs on the fly.
+- **Single Background View**: Cue loads `https://gemini.google.com/app` in a persistent session partition (`persist:cue-provider`) at startup so summoning via `Alt+C` is instantaneous.
+- **Prompt-Area-Only Restyling**: Injected stylesheet (`providers/gemini.css`) hides application chrome, navigation bars, headers, and zero-state banners, pinning the provider's prompt area to the top (440 x 72 px).
+- **Fail-Safe Fallback**: A read-only health check detects if the prompt area is present. If the user is signed out or on a Google Accounts login page, Cue switches automatically to full-page mode (440 x 560 px) so the user can sign in.
+- **Native Interaction**: Cue never automates typing, clicking, or submitting. Holding `Ctrl` engages the window so you can type directly into Gemini's input, attach files via the native file picker (`+`), and submit.
+- **Downward Expansion**: Submitting a prompt (`Enter` without `Shift`) expands the window downward into a 440 x 560 panel. The prompt area stays pinned at the top while Gemini's streaming response appears below it.
+
+## Shortcuts
+
+| Shortcut | Mode | Action |
+|---|---|---|
+| **Alt+C** | Any | Toggle show / hide |
+| **Ctrl** (hold / tap) | `following` | Engage window, freeze position, focus prompt area |
+| **Enter** (no Shift) | `engaged` | Submit prompt and expand window into answering panel |
+| **Esc** | `answering` | Collapse conversation back to prompt-only pill |
+| **Esc** | `engaged` | Disengage and resume following cursor |
+| **Ctrl+Shift+N** | Any active | Start a fresh chat on Gemini |
 
 ## Running
 
@@ -22,61 +33,18 @@ npm install
 
 # Start the application
 npm start
+
+# Run unit tests
+npm test
 ```
 
-## Shortcuts and Interaction
+## Disclaimer & Non-Affiliation
 
-- **Alt+C**: Toggles the search pill.
-  - **Instant Typing**: When summoned, the input field is automatically focused so you can start typing immediately without needing to click the search bar.
-  - **Appear**: Emerges directly out of the cursor position, smoothly expanding toward the right.
-  - **Disappear**: Closes toward the left, smoothly shrinking back into the cursor before disappearing.
-- **Theme Toggle**: Located on the right side of the search bar; defaults to Windows system theme (`nativeTheme.shouldUseDarkColors`) and switches smoothly between translucent dark glass and light glass.
-- **Shortcuts Info (i)**: Located on the right side of the search bar; toggles a glass shortcuts cheat-sheet.
-- **Hold Ctrl (~250 ms)**: Freezes the pill in place, stops ignoring mouse events, becomes focusable, and focuses the search input.
-  - Releasing Ctrl while the cursor is inside the pill keeps it interactive so the user can type and click.
-  - Moving the cursor outside the pill while Ctrl is not held immediately disengages interactive mode and resumes cursor tracking.
-- **Enter (in search bar)**: Resolves the input (direct URL, localhost/IPv4, or Google search query) and expands downward into the 440 x 560 page panel with an embedded Chromium browser as one seamless unified window.
-- **Esc**: Collapses the browser panel back into the 340 x 44 cursor-attached pill, destroying the active page view to stop media and free memory.
-- If Alt+C cannot be registered (e.g. claimed by another application), an error dialog is displayed.
-
-## Browser Navigation Shortcuts
-
-While in browsing mode:
-
-| Shortcut | Action |
-|---|---|
-| **Esc** | Collapse panel back to pill and resume following cursor |
-| **Ctrl+L** | Focus search/address bar and select all |
-| **Alt+Left** | Navigate back |
-| **Alt+Right** | Navigate forward |
-| **F5 / Ctrl+R** | Reload page |
-| **Ctrl+Shift+R** | Reload page ignoring cache |
-
-## Configuration
-
-Cue accepts a single environment variable:
-
-- `CUE_URL`: Overrides the default local search bar page (`src/bar.html`) with a custom URL for rendering verification.
-  ```bash
-  # PowerShell
-  $env:CUE_URL = "https://example.com"; npm start
-
-  # Command Prompt
-  set CUE_URL=https://example.com && npm start
-  ```
-  When `CUE_URL` is active, the preload script is disabled.
-
-## Dependencies
-
-- **Runtime**:
-  - `koffi`: Prebuilt FFI library used to query `GetAsyncKeyState(VK_CONTROL)` for Ctrl hold detection with zero native compilation toolchain requirements.
-- **Dev**:
-  - `electron`: Desktop runtime binary and application framework.
+- **Non-Affiliation**: Cue is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Google LLC or Alphabet Inc.
+- **User-Side Restyling**: The prompt-area presentation is achieved through user-side CSS layout adjustment (`providers/gemini.css`) of the web interface. Because third-party web interfaces may change over time, Cue includes a health-check mechanism to fall back to the standard web page if selectors change.
+- **Terms of Service**: Users are responsible for complying with Google's applicable Terms of Service and Privacy Policy.
 
 ## Known Limitations
 
-- **Google Sign-In**: Google accounts and certain security-hardened identity providers detect embedded Electron/Chromium environments and may refuse web sign-in without external OAuth flows.
-- **Blocked Downloads**: Downloads are automatically canceled in `will-download` as no download manager UI is provided in this release.
-- **Focus Return on Disengage**: When Hold-Ctrl engages, Windows transfers focus to the pill window. On disengage, Windows does not reliably return focus to the previously active application automatically.
-- **Alt Menu Interception**: Applications that use the single `Alt` key to focus their menubar (such as Notepad or File Explorer) may activate their menu bar when `Alt+C` is pressed if the OS emits the `Alt` keydown before the shortcut handler intercepts it.
-- **Multi-Monitor Testing**: Verified on Windows 11 Build 26300 with primary 1280x800 display at 150% scaling. Multi-monitor mixed-DPI handling is implemented via `screen.getDisplayNearestPoint` and `screen` event listeners.
+- **Microphone**: In accordance with the sandboxed permission security policy, all background media permissions (including microphone capture) are denied by default. Voice input via the web button is therefore inactive.
+- **Downloads**: Web downloads are cancelled automatically; file uploads via the native file chooser (`+` button) are fully supported.

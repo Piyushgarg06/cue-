@@ -4,25 +4,23 @@ const { isCtrlDown } = require('./ctrl-detector');
 const {
   PILL_WIDTH,
   PILL_HEIGHT,
-  BAR_HEIGHT,
+  PROMPT_HEIGHT,
   PANEL_WIDTH,
   PANEL_HEIGHT,
   CURSOR_OFFSET,
   GROW_DURATION_MS,
   SHRINK_DURATION_MS,
   EXPAND_DURATION_MS,
-  COLLAPSE_DURATION_MS,
-  CTRL_HOLD_THRESHOLD_MS
+  COLLAPSE_DURATION_MS
 } = require('./constants');
 
-const POLL_INTERVAL_MS = 12; // High-precision frame timing for ultra-smooth 60/120Hz transitions
+const POLL_INTERVAL_MS = 12; // High-precision frame timing for smooth 60/120Hz transitions
 
 let timer = null;
 let windowManager = null;
-let currentMode = 'hidden'; // 'hidden' | 'following' | 'engaged' | 'browsing'
+let currentMode = 'hidden'; // 'hidden' | 'following' | 'engaged' | 'answering'
 
 let activeAnimation = null;
-let ctrlHoldTime = 0;
 let lastBounds = { x: 0, y: 0, width: PILL_WIDTH, height: PILL_HEIGHT };
 
 function setWindowManager(wm) {
@@ -66,7 +64,7 @@ function startAppearAnimation(onComplete) {
     type: 'appear',
     startTime: Date.now(),
     duration: GROW_DURATION_MS,
-    startW: PILL_HEIGHT, // Circle at cursor
+    startW: PILL_HEIGHT,
     targetW: PILL_WIDTH,
     isFlippedLeft,
     fullPos,
@@ -74,7 +72,7 @@ function startAppearAnimation(onComplete) {
   };
 
   win.show();
-  win.focus();
+  win.setIgnoreMouseEvents(true);
   startTimer();
 }
 
@@ -102,30 +100,20 @@ function startDisappearAnimation(onComplete) {
   startTimer();
 }
 
-function startExpandAnimation(targetUrl, onComplete) {
+function startExpandAnimation(onComplete) {
   const win = windowManager?.win;
   if (!win || win.isDestroyed()) return;
 
-  const cursor = screen.getCursorScreenPoint();
-  const display = screen.getDisplayNearestPoint(cursor);
+  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   const currentBounds = win.getBounds();
 
-  // Clamp position to ensure 440x560 panel remains on-screen
+  // Clamp position to ensure 440 x 560 panel remains fully inside work area
   const panelPos = computePosition({
     cursor: { x: currentBounds.x, y: currentBounds.y },
     size: { width: PANEL_WIDTH, height: PANEL_HEIGHT },
     workArea: display.workArea,
     offset: 0
   });
-
-  // Attach page view immediately so it expands as a unified window
-  if (targetUrl && windowManager.attachPageView) {
-    windowManager.attachPageView(targetUrl);
-  }
-
-  if (windowManager?.barView?.webContents && !windowManager.barView.webContents.isDestroyed()) {
-    windowManager.barView.webContents.send('browser-state', 'expanded');
-  }
 
   activeAnimation = {
     type: 'expand',
@@ -285,9 +273,6 @@ function tick() {
         });
         windowManager.updateViewBounds(PILL_WIDTH, PILL_HEIGHT);
         lastBounds = { x: targetX, y: targetY, width: PILL_WIDTH, height: PILL_HEIGHT };
-        if (windowManager?.barView?.webContents && !windowManager.barView.webContents.isDestroyed()) {
-          windowManager.barView.webContents.send('browser-state', 'collapsed');
-        }
         if (onComplete) onComplete();
       }
       return;
@@ -302,9 +287,8 @@ function tick() {
       if (win && !win.isDestroyed()) {
         win.setIgnoreMouseEvents(false);
         win.focus();
-        if (windowManager?.barView?.webContents && !windowManager.barView.webContents.isDestroyed()) {
-          windowManager.barView.webContents.focus();
-          windowManager.barView.webContents.send('focus-input');
+        if (windowManager?.providerView?.webContents && !windowManager.providerView.webContents.isDestroyed()) {
+          windowManager.providerView.webContents.focus();
         }
       }
       return;
@@ -338,7 +322,6 @@ function stopTimer() {
     clearInterval(timer);
     timer = null;
   }
-  ctrlHoldTime = 0;
 }
 
 function isTimerRunning() {
@@ -379,10 +362,11 @@ module.exports = {
   startDisappearAnimation,
   startExpandAnimation,
   startCollapseAnimation,
-  cancelAnimations,
   startTimer,
   stopTimer,
   isTimerRunning,
+  cancelAnimations,
   setupDisplayListeners,
+  tick,
   POLL_INTERVAL_MS
 };

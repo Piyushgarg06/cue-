@@ -1,9 +1,9 @@
 /**
- * Pure state transition function for Cue.
- * States: 'hidden', 'following', 'engaged', 'browsing'
+ * Pure state transition function for Cue v0.4.
+ * Modes: 'hidden', 'following', 'engaged', 'answering'
  *
  * @param {string} state - Current mode.
- * @param {string} event - Action event ('ALT_C', 'CTRL_HOLD', 'CTRL_RELEASE_INSIDE', 'CTRL_RELEASE_OUTSIDE', 'SUBMIT', 'ESC')
+ * @param {string} event - Action event ('ALT_C', 'CTRL_HOLD', 'CTRL_RELEASE_INSIDE', 'CTRL_RELEASE_OUTSIDE', 'SUBMIT', 'ESC', 'DISENGAGE')
  * @returns {string} New state mode.
  */
 function transition(state, event) {
@@ -25,15 +25,15 @@ function transition(state, event) {
         return 'following';
       }
       if (event === 'SUBMIT') {
-        return 'browsing';
+        return 'answering';
       }
       return 'engaged';
 
-    case 'browsing':
+    case 'answering':
       if (event === 'ESC') {
         return 'following';
       }
-      return 'browsing';
+      return 'answering';
 
     default:
       return 'hidden';

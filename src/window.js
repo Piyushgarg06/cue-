@@ -1,17 +1,18 @@
-const { BrowserWindow, WebContentsView } = require('electron');
-const path = require('path');
-const { pathToFileURL } = require('url');
+const { BrowserWindow, WebContentsView, shell } = require('electron');
+const fs = require('fs');
 const {
   PILL_WIDTH,
   PILL_HEIGHT,
+  PROMPT_HEIGHT,
   PILL_RADIUS,
-  BAR_HEIGHT,
   PANEL_WIDTH,
   PANEL_HEIGHT
 } = require('./constants');
-const { formatDisplayUrl } = require('./url-parser');
+const { PROVIDERS, isHostAllowed } = require('./provider');
 
 function createOverlayWindow() {
+  const provider = PROVIDERS.gemini;
+
   const win = new BrowserWindow({
     width: PILL_WIDTH,
     height: PILL_HEIGHT,
@@ -40,181 +41,177 @@ function createOverlayWindow() {
     win.contentView.setBackgroundColor('#00000000');
   }
 
-  // Bar View: hosts the search bar, theme toggle, and info buttons
-  const isCustomUrl = !!(process.env.CUE_URL && process.env.CUE_URL.trim());
-  const barView = new WebContentsView({
+  // Single Provider View (WebContentsView)
+  const providerView = new WebContentsView({
     webPreferences: {
-      preload: isCustomUrl ? undefined : path.join(__dirname, 'preload.js'),
+      sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true,
-      webSecurity: true
+      webSecurity: true,
+      partition: provider.partition,
+      devTools: process.env.NODE_ENV === 'development'
     }
   });
 
-  barView.setBackgroundColor('#00000000');
-  if (typeof barView.setBorderRadius === 'function') {
-    barView.setBorderRadius(PILL_RADIUS);
+  providerView.setBackgroundColor('#131314');
+  if (typeof providerView.setBorderRadius === 'function') {
+    providerView.setBorderRadius(PILL_RADIUS);
   }
 
-  win.contentView.addChildView(barView);
-  barView.setBounds({ x: 0, y: 0, width: PILL_WIDTH, height: BAR_HEIGHT });
+  win.contentView.addChildView(providerView);
+  providerView.setBounds({ x: 0, y: 0, width: PILL_WIDTH, height: PILL_HEIGHT });
 
-  // Deny popup windows from bar
-  barView.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  const web = providerView.webContents;
 
-  const barUrl = isCustomUrl
-    ? process.env.CUE_URL.trim()
-    : pathToFileURL(path.join(__dirname, 'bar.html')).href;
+  let currentCssKey = null;
+  let isFallbackMode = false;
 
-  barView.webContents.loadURL(barUrl);
-
-  let pageView = null;
-
-  function attachPageView(targetUrl) {
-    if (!pageView) {
-      pageView = new WebContentsView({
-        webPreferences: {
-          sandbox: true,
-          contextIsolation: true,
-          nodeIntegration: false,
-          webSecurity: true,
-          partition: 'persist:cue-browser',
-          devTools: false
-        }
-      });
-
-      pageView.setBackgroundColor('#181a1f');
-
-      win.contentView.addChildView(pageView);
-      const currentBounds = win.getBounds();
-      updateViewBounds(currentBounds.width, currentBounds.height);
-
-      const web = pageView.webContents;
-
-      // Restrict navigation strictly to http and https
-      web.on('will-navigate', (event, navUrl) => {
-        try {
-          const parsed = new URL(navUrl);
-          if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-            event.preventDefault();
-          }
-        } catch {
-          event.preventDefault();
-        }
-      });
-
-      web.on('will-redirect', (event, navUrl) => {
-        try {
-          const parsed = new URL(navUrl);
-          if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-            event.preventDefault();
-          }
-        } catch {
-          event.preventDefault();
-        }
-      });
-
-      // Keep target=_blank links in the same view
-      web.setWindowOpenHandler(({ url }) => {
-        try {
-          const parsed = new URL(url);
-          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-            web.loadURL(url);
-          }
-        } catch {
-          // Block invalid schemes
-        }
-        return { action: 'deny' };
-      });
-
-      // Deny background permission prompts
-      web.session.setPermissionRequestHandler((webContents, permission, callback) => {
-        callback(false);
-      });
-      web.session.setPermissionCheckHandler(() => false);
-
-      // Cancel downloads
-      web.session.on('will-download', (event, item) => {
-        item.cancel();
-      });
-
-      // Reflect address changes into the bar
-      const notifyUrlChange = (url) => {
-        if (!barView.webContents.isDestroyed()) {
-          barView.webContents.send('url-changed', {
-            fullUrl: url,
-            displayUrl: formatDisplayUrl(url)
-          });
-        }
-      };
-
-      web.on('did-navigate', (_e, url) => notifyUrlChange(url));
-      web.on('did-navigate-in-page', (_e, url) => notifyUrlChange(url));
-
-      web.on('did-start-loading', () => {
-        if (!barView.webContents.isDestroyed()) {
-          barView.webContents.send('loading-state', true);
-        }
-      });
-
-      web.on('did-stop-loading', () => {
-        web.setZoomFactor(0.85);
-        if (!barView.webContents.isDestroyed()) {
-          barView.webContents.send('loading-state', false);
-        }
-      });
+  // Read gemini.css
+  let restylingCss = '';
+  try {
+    if (fs.existsSync(provider.cssFile)) {
+      restylingCss = fs.readFileSync(provider.cssFile, 'utf8');
     }
-
-    if (targetUrl) {
-      pageView.webContents.loadURL(targetUrl);
-    }
-    return pageView;
+  } catch {
+    // Fall back to empty CSS
   }
 
-  function detachPageView() {
-    if (pageView) {
+  // Read-only health check: returns true if prompt area element is present
+  async function checkPromptHealth() {
+    if (web.isDestroyed()) return false;
+    try {
+      const result = await web.executeJavaScript(`
+        (() => {
+          const sel = 'input-area, bard-input-area, [contenteditable="true"], textarea, [class*="input-area"]';
+          return Boolean(document.querySelector(sel));
+        })()
+      `, true);
+      return Boolean(result);
+    } catch {
+      return false;
+    }
+  }
+
+  // Apply or remove restyling CSS safely
+  async function applyRestyling() {
+    if (web.isDestroyed()) return;
+
+    const isHealthy = await checkPromptHealth();
+
+    if (isHealthy) {
+      if (isFallbackMode) {
+        isFallbackMode = false;
+      }
       try {
-        win.contentView.removeChildView(pageView);
-        pageView.webContents.close();
+        if (currentCssKey) {
+          await web.removeInsertedCSS(currentCssKey);
+          currentCssKey = null;
+        }
+        if (restylingCss) {
+          currentCssKey = await web.insertCSS(restylingCss);
+        }
       } catch {
         // Ignored
       }
-      pageView = null;
-      const currentBounds = win.getBounds();
-      updateViewBounds(currentBounds.width, currentBounds.height);
+    } else {
+      // Prompt area absent (sign-in page, layout change, or error): switch to full-page mode
+      isFallbackMode = true;
+      if (currentCssKey) {
+        try {
+          await web.removeInsertedCSS(currentCssKey);
+        } catch {
+          // Ignored
+        }
+        currentCssKey = null;
+      }
     }
   }
 
-  function updateViewBounds(width, height) {
-    if (pageView) {
-      barView.setBounds({ x: 0, y: 0, width, height: BAR_HEIGHT });
-      if (typeof barView.setBorderRadius === 'function') {
-        barView.setBorderRadius(0);
-      }
-      const pageHeight = Math.max(0, height - BAR_HEIGHT);
-      pageView.setBounds({
-        x: 0,
-        y: BAR_HEIGHT,
-        width,
-        height: pageHeight
-      });
+  web.on('did-finish-load', () => {
+    applyRestyling();
+  });
+
+  web.on('did-navigate-in-page', () => {
+    applyRestyling();
+  });
+
+  // Navigation security: strictly enforce allowlist
+  web.on('will-navigate', (event, navUrl) => {
+    if (!isHostAllowed(navUrl, provider)) {
+      event.preventDefault();
+      shell.openExternal(navUrl);
+    }
+  });
+
+  web.on('will-redirect', (event, navUrl) => {
+    if (!isHostAllowed(navUrl, provider)) {
+      event.preventDefault();
+      shell.openExternal(navUrl);
+    }
+  });
+
+  // Target=_blank and external links: open external in default browser, internal in same view
+  web.setWindowOpenHandler(({ url }) => {
+    if (isHostAllowed(url, provider)) {
+      web.loadURL(url);
     } else {
-      // Full view for barView (covers full window in onboarding or pill mode)
-      barView.setBounds({ x: 0, y: 0, width, height });
-      if (typeof barView.setBorderRadius === 'function') {
-        barView.setBorderRadius(height > BAR_HEIGHT ? 18 : PILL_RADIUS);
+      try {
+        const parsed = new URL(url);
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          shell.openExternal(url);
+        }
+      } catch {
+        // Deny invalid scheme
       }
+    }
+    return { action: 'deny' };
+  });
+
+  // Deny all permission requests (camera, mic, notifications, etc.)
+  web.session.setPermissionRequestHandler((_webContents, _permission, callback) => {
+    callback(false);
+  });
+  web.session.setPermissionCheckHandler(() => false);
+
+  // Cancel downloads
+  web.session.on('will-download', (_event, item) => {
+    item.cancel();
+  });
+
+  // Resilience: handle renderer crashes
+  web.on('render-process-gone', (_event, details) => {
+    if (details.reason !== 'clean-exit') {
+      setTimeout(() => {
+        if (!web.isDestroyed()) {
+          web.loadURL(provider.url);
+        }
+      }, 500);
+    }
+  });
+
+  web.on('unresponsive', () => {
+    if (!web.isDestroyed()) {
+      web.reload();
+    }
+  });
+
+  // Preload provider in background immediately
+  web.loadURL(provider.url);
+
+  function updateViewBounds(width, height) {
+    providerView.setBounds({ x: 0, y: 0, width, height });
+    if (typeof providerView.setBorderRadius === 'function') {
+      providerView.setBorderRadius(height > PROMPT_HEIGHT ? 16 : PILL_RADIUS);
     }
   }
 
   return {
     win,
-    barView,
-    getPageView: () => pageView,
-    attachPageView,
-    detachPageView,
-    updateViewBounds
+    providerView,
+    getIsFallbackMode: () => isFallbackMode,
+    updateViewBounds,
+    applyRestyling,
+    checkPromptHealth
   };
 }
 

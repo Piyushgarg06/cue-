@@ -1,11 +1,10 @@
-const { app, globalShortcut, dialog, Tray, Menu, nativeImage, ipcMain, nativeTheme, screen } = require('electron');
+const { app, globalShortcut, dialog, Tray, Menu, nativeImage, screen } = require('electron');
 const path = require('path');
 const { createOverlayWindow } = require('./window');
 const { computePosition } = require('./position');
 const {
   PILL_WIDTH,
   PILL_HEIGHT,
-  BAR_HEIGHT,
   PANEL_WIDTH,
   PANEL_HEIGHT
 } = require('./constants');
@@ -18,13 +17,10 @@ const {
   startExpandAnimation,
   startCollapseAnimation,
   cancelAnimations,
-  stopTimer,
   setupDisplayListeners
 } = require('./follower');
 const { transition } = require('./state');
-const { resolveUrl } = require('./url-parser');
-const { getActiveTheme, toggleTheme } = require('./pointer-theme');
-const { readConfig, writeConfig, PROVIDERS } = require('./config');
+const { PROVIDERS } = require('./provider');
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
@@ -40,48 +36,27 @@ if (!gotSingleInstanceLock) {
 
     try {
       const win = windowManager.win;
-      const cfg = readConfig();
-      const isOnboarded = cfg.user && cfg.user.signedIn;
+      const isVisible = win.isVisible();
 
-      if (win.isVisible()) {
-        win.hide();
-        setMode('hidden');
-        isToggling = false;
+      if (isVisible) {
+        cancelAnimations();
+        const nextMode = transition(getMode(), 'ALT_C');
+        setMode(nextMode);
+        startDisappearAnimation(() => {
+          isToggling = false;
+        });
         return;
       }
 
-      const cursor = screen.getCursorScreenPoint();
-      const display = screen.getDisplayNearestPoint(cursor);
-      const theme = getActiveTheme();
+      const nextMode = transition(getMode(), 'ALT_C');
+      setMode(nextMode);
 
-      if (windowManager?.barView?.webContents && !windowManager.barView.webContents.isDestroyed()) {
-        windowManager.barView.webContents.send('theme-changed', theme);
-      }
-
-      if (!isOnboarded) {
-        // First-time onboarding: prompt user for signup & provider selection
-        setMode('engaged');
-        const pos = computePosition({
-          cursor,
-          size: { width: 440, height: 520 },
-          workArea: display.workArea,
-          offset: 16
-        });
-        win.setBounds({ x: pos.x, y: pos.y, width: 440, height: 520 });
-        windowManager.updateViewBounds(440, 520);
-        win.setIgnoreMouseEvents(false);
-        win.show();
-        win.focus();
-        windowManager.barView.webContents.focus();
-        windowManager.barView.webContents.send('show-onboarding');
-      } else {
-        // Onboarded: open the provider AI window directly with prompt bar focused
-        setMode('browsing');
-        const provider = PROVIDERS[cfg.defaultProvider] || PROVIDERS.chatgpt;
-        if (!windowManager.getPageView()) {
-          windowManager.attachPageView(provider.homeUrl);
-        }
-
+      const isFallback = windowManager.getIsFallbackMode();
+      if (isFallback) {
+        // Fallback mode: show full 440 x 560 panel so user can sign in or view status
+        setMode('answering');
+        const cursor = screen.getCursorScreenPoint();
+        const display = screen.getDisplayNearestPoint(cursor);
         const pos = computePosition({
           cursor,
           size: { width: PANEL_WIDTH, height: PANEL_HEIGHT },
@@ -93,60 +68,61 @@ if (!gotSingleInstanceLock) {
         win.setIgnoreMouseEvents(false);
         win.show();
         win.focus();
-        windowManager.barView.webContents.focus();
-        windowManager.barView.webContents.send('browser-state', 'expanded');
-        windowManager.barView.webContents.send('set-provider', cfg.defaultProvider);
-        windowManager.barView.webContents.send('focus-input');
+        isToggling = false;
+        return;
       }
 
-      isToggling = false;
+      // Normal mode: start appear animation for the prompt-only pill
+      startAppearAnimation(() => {
+        isToggling = false;
+      });
     } catch {
       isToggling = false;
     }
   }
 
-  function handleKeyboardShortcut(event, input) {
+  function handleInputEvent(event, input) {
     if (input.type !== 'keyDown') return;
 
-    // Esc: hide window
+    // 1. Esc: disengage or collapse
     if (input.key === 'Escape') {
+      const mode = getMode();
+      if (mode === 'answering') {
+        event.preventDefault();
+        const next = transition('answering', 'ESC');
+        setMode(next);
+        startCollapseAnimation(() => {
+          windowManager.win.setIgnoreMouseEvents(true);
+        });
+        return;
+      }
+      if (mode === 'engaged') {
+        event.preventDefault();
+        const next = transition('engaged', 'ESC');
+        setMode(next);
+        windowManager.win.setIgnoreMouseEvents(true);
+        return;
+      }
+    }
+
+    // 2. Ctrl+Shift+N: New chat
+    if (input.control && input.shift && input.key.toLowerCase() === 'n') {
       event.preventDefault();
-      toggleOverlay();
+      const provider = PROVIDERS.gemini;
+      windowManager.providerView.webContents.loadURL(provider.newChatUrl);
       return;
     }
 
-    // Browsing navigation shortcuts
-    if (getMode() === 'browsing') {
-      const pageView = windowManager.getPageView();
-
-      // Ctrl+L: focus prompt bar
-      if (input.control && input.key.toLowerCase() === 'l') {
-        event.preventDefault();
-        windowManager.win.focus();
-        windowManager.barView.webContents.focus();
-        windowManager.barView.webContents.send('focus-input');
-        return;
-      }
-
-      // Alt+Left: Back
-      if (input.alt && input.key === 'ArrowLeft' && pageView) {
-        event.preventDefault();
-        if (pageView.webContents.canGoBack()) pageView.webContents.goBack();
-        return;
-      }
-
-      // Alt+Right: Forward
-      if (input.alt && input.key === 'ArrowRight' && pageView) {
-        event.preventDefault();
-        if (pageView.webContents.canGoForward()) pageView.webContents.goForward();
-        return;
-      }
-
-      // F5 or Ctrl+R: Reload
-      if ((input.key === 'F5' || (input.control && !input.shift && input.key.toLowerCase() === 'r')) && pageView) {
-        event.preventDefault();
-        pageView.webContents.reload();
-        return;
+    // 3. Enter without Shift while engaged: submit detection
+    if (input.key === 'Enter' && !input.shift) {
+      const mode = getMode();
+      if (mode === 'engaged') {
+        // Do NOT preventDefault! Let Gemini natively process the submit
+        const next = transition('engaged', 'SUBMIT');
+        setMode(next);
+        startExpandAnimation(() => {
+          windowManager.win.setIgnoreMouseEvents(false);
+        });
       }
     }
   }
@@ -160,171 +136,63 @@ if (!gotSingleInstanceLock) {
     setWindowManager(windowManager);
     setupDisplayListeners();
 
-    // Check user onboarding state
-    const initialCfg = readConfig();
-    const isOnboarded = initialCfg.user && initialCfg.user.signedIn;
-
-    if (!isOnboarded) {
-      // First-time launch: immediately display onboarding window at screen center
-      setMode('engaged');
-      const primaryDisplay = screen.getPrimaryDisplay();
-      const workArea = primaryDisplay.workArea;
-      const x = Math.round(workArea.x + (workArea.width - 440) / 2);
-      const y = Math.round(workArea.y + (workArea.height - 520) / 2);
-
-      windowManager.win.setBounds({ x, y, width: 440, height: 520 });
-      windowManager.updateViewBounds(440, 520);
-      windowManager.win.setIgnoreMouseEvents(false);
-      windowManager.win.show();
-      windowManager.win.focus();
-
-      windowManager.barView.webContents.once('did-finish-load', () => {
-        windowManager.barView.webContents.focus();
-        windowManager.barView.webContents.send('show-onboarding');
-      });
-    } else {
-      // Preload default provider in background if already signed in
-      const provider = PROVIDERS[initialCfg.defaultProvider] || PROVIDERS.chatgpt;
-      windowManager.attachPageView(provider.homeUrl);
-    }
-
-    // Listen to OS system theme changes
-    nativeTheme.on('updated', () => {
-      const currentTheme = getActiveTheme();
-      if (windowManager?.barView?.webContents && !windowManager.barView.webContents.isDestroyed()) {
-        windowManager.barView.webContents.send('theme-changed', currentTheme);
-      }
-    });
-
-    // Theme toggle IPC
-    ipcMain.on('toggle-theme', () => {
-      const updatedTheme = toggleTheme();
-      if (windowManager?.barView?.webContents && !windowManager.barView.webContents.isDestroyed()) {
-        windowManager.barView.webContents.send('theme-changed', updatedTheme);
-      }
-    });
-
-    // Config IPC
-    ipcMain.handle('get-config', () => readConfig());
-    ipcMain.handle('save-config', (_event, data) => {
-      const updated = writeConfig(data);
-      if (windowManager?.barView?.webContents && !windowManager.barView.webContents.isDestroyed()) {
-        windowManager.barView.webContents.send('config-updated', updated);
-      }
-      if (updated.user && updated.user.signedIn && updated.defaultProvider) {
-        const provider = PROVIDERS[updated.defaultProvider] || PROVIDERS.chatgpt;
-        windowManager.attachPageView(provider.homeUrl);
-        const win = windowManager.win;
-        const currentBounds = win.getBounds();
-        win.setBounds({
-          x: currentBounds.x,
-          y: currentBounds.y,
-          width: PANEL_WIDTH,
-          height: PANEL_HEIGHT
-        });
-        windowManager.updateViewBounds(PANEL_WIDTH, PANEL_HEIGHT);
-        setMode('browsing');
-        windowManager.barView.webContents.send('browser-state', 'expanded');
-        windowManager.barView.webContents.send('set-provider', updated.defaultProvider);
-        windowManager.barView.webContents.send('focus-input');
-      }
-      return updated;
-    });
-
-    // Onboarding expand/collapse IPC
-    ipcMain.on('set-onboarding-expanded', (_event, expanded) => {
-      if (getMode() === 'browsing') return;
-      const currentBounds = windowManager.win.getBounds();
-      const targetW = expanded ? 440 : PILL_WIDTH;
-      const targetH = expanded ? 520 : BAR_HEIGHT;
-      windowManager.win.setBounds({
-        x: currentBounds.x,
-        y: currentBounds.y,
-        width: targetW,
-        height: targetH
-      });
-      windowManager.updateViewBounds(targetW, targetH);
-    });
-
-    // Info popover expand/collapse IPC
-    ipcMain.on('set-info-expanded', (_event, expanded) => {
-      if (getMode() === 'browsing') return;
-      const currentBounds = windowManager.win.getBounds();
-      const targetH = expanded ? BAR_HEIGHT + 230 : BAR_HEIGHT;
-      windowManager.win.setBounds({
-        x: currentBounds.x,
-        y: currentBounds.y,
-        width: currentBounds.width,
-        height: targetH
-      });
-      windowManager.updateViewBounds(currentBounds.width, targetH);
-    });
-
-    // Keyboard shortcuts on bar
-    windowManager.barView.webContents.on('before-input-event', (event, input) => {
-      handleKeyboardShortcut(event, input);
-    });
-
-    // Submit query from prompt bar directly to chosen LLM provider
-    ipcMain.on('submit-query', (_event, query) => {
-      const cfg = readConfig();
-      const provider = PROVIDERS[cfg.defaultProvider] || PROVIDERS.chatgpt;
-      const targetUrl = resolveUrl(query, cfg.defaultProvider);
-      if (!targetUrl) return;
-
-      const page = windowManager.getPageView() || windowManager.attachPageView(provider.homeUrl);
-      page.webContents.loadURL(targetUrl);
-      windowManager.barView.webContents.send('clear-input');
-    });
-
-    // Cancel / Esc
-    ipcMain.on('cancel-search', () => {
-      toggleOverlay();
+    // Attach input event listener on provider view
+    windowManager.providerView.webContents.on('before-input-event', (event, input) => {
+      handleInputEvent(event, input);
     });
 
     // Tray Setup
-    const iconPath = path.join(__dirname, 'icon.png');
-    const trayIcon = nativeImage.createFromPath(iconPath);
-    tray = new Tray(trayIcon);
-    tray.setToolTip('Cue');
+    try {
+      const icon = nativeImage.createFromBuffer(
+        Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAWklEQVR42mNk+M9QzwABjAwM/xkYGBgYGRj+M5AHGBkY/jMyMDIw/GfABRgZGBiREv//ZwQL/mcgGzD8Z2Bg+M+ASzMYmYjVjAcwMjD8ZwQZgMsWdDMYsAC0mgUASgghVf3O31YAAAAASUVORK5CYII=',
+          'base64'
+        )
+      );
+      tray = new Tray(icon);
+      const contextMenu = Menu.buildFromTemplate([
+        {
+          label: 'Show / Hide (Alt+C)',
+          click: () => toggleOverlay()
+        },
+        {
+          label: 'New Chat (Ctrl+Shift+N)',
+          click: () => {
+            windowManager.providerView.webContents.loadURL(PROVIDERS.gemini.newChatUrl);
+          }
+        },
+        { type: 'separator' },
+        {
+          label: 'Quit Cue',
+          click: () => app.quit()
+        }
+      ]);
+      tray.setToolTip('Cue');
+      tray.setContextMenu(contextMenu);
+      tray.on('click', () => toggleOverlay());
+    } catch {
+      // Tray setup failure non-fatal
+    }
 
-    const contextMenu = Menu.buildFromTemplate([
-      {
-        label: 'Toggle Cue (Alt+C)',
-        click: () => toggleOverlay()
-      },
-      { type: 'separator' },
-      {
-        label: 'Quit Cue',
-        click: () => app.quit()
-      }
-    ]);
-
-    tray.setContextMenu(contextMenu);
-    tray.on('click', () => toggleOverlay());
-
-    // Register Alt+C global shortcut
+    // Global Shortcut: Alt+C
     const registered = globalShortcut.register('Alt+C', () => {
       toggleOverlay();
     });
 
     if (!registered) {
       dialog.showErrorBox(
-        'Cue - Shortcut Conflict',
-        'Could not register global shortcut Alt+C. Another application is already using this shortcut.'
+        'Shortcut Conflict',
+        'Failed to register Alt+C shortcut. Another application may be using it.'
       );
     }
   });
 
   app.on('will-quit', () => {
-    stopTimer();
     globalShortcut.unregisterAll();
-    if (tray && !tray.isDestroyed()) {
-      tray.destroy();
-    }
   });
 
-  app.on('window-all-closed', (event) => {
-    event.preventDefault();
+  app.on('window-all-closed', (e) => {
+    // Keep app running in tray
+    e.preventDefault();
   });
 }
