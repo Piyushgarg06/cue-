@@ -6,8 +6,8 @@ const PILL_RADIUS = 22; // Half height creates a sleek 7.7:1 capsule
 const CURSOR_OFFSET = 16;
 
 // Expanded browser panel dimensions
-const PANEL_WIDTH = 440;
-const PANEL_HEIGHT = 560;
+const PANEL_WIDTH = 480;
+const PANEL_HEIGHT = 620;
 const BAR_HEIGHT = 44;
 
 // High-precision animation timing (ms)

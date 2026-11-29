@@ -29,3 +29,19 @@ test('resolveUrl preserves direct http and domain navigation regardless of provi
   assert.equal(resolveUrl('https://github.com', 'chatgpt'), 'https://github.com/');
   assert.equal(resolveUrl('news.ycombinator.com', 'gemini'), 'https://news.ycombinator.com/');
 });
+
+test('readConfig returns default configuration when no config exists', () => {
+  const cfg = readConfig();
+  assert.equal(typeof cfg, 'object');
+  assert.ok(cfg.defaultProvider);
+});
+
+test('writeConfig persists updates and returns merged configuration', () => {
+  const updated = writeConfig({
+    user: { name: 'TestUser', signedIn: true },
+    defaultProvider: 'claude'
+  });
+  assert.equal(updated.user.name, 'TestUser');
+  assert.equal(updated.user.signedIn, true);
+  assert.equal(updated.defaultProvider, 'claude');
+});

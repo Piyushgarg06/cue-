@@ -54,5 +54,15 @@ contextBridge.exposeInMainWorld('cue', {
     if (typeof callback === 'function') {
       ipcRenderer.on('config-updated', (_event, cfg) => callback(cfg));
     }
+  },
+  onShowOnboarding: (callback) => {
+    if (typeof callback === 'function') {
+      ipcRenderer.on('show-onboarding', () => callback());
+    }
+  },
+  onSetProvider: (callback) => {
+    if (typeof callback === 'function') {
+      ipcRenderer.on('set-provider', (_event, providerId) => callback(providerId));
+    }
   }
 });

@@ -84,15 +84,11 @@ function createOverlayWindow() {
         }
       });
 
-      pageView.setBackgroundColor('#ffffff');
+      pageView.setBackgroundColor('#181a1f');
 
       win.contentView.addChildView(pageView);
-      pageView.setBounds({
-        x: 0,
-        y: BAR_HEIGHT,
-        width: PANEL_WIDTH,
-        height: Math.max(0, PANEL_HEIGHT - BAR_HEIGHT)
-      });
+      const currentBounds = win.getBounds();
+      updateViewBounds(currentBounds.width, currentBounds.height);
 
       const web = pageView.webContents;
 
@@ -185,20 +181,17 @@ function createOverlayWindow() {
         // Ignored
       }
       pageView = null;
+      const currentBounds = win.getBounds();
+      updateViewBounds(currentBounds.width, currentBounds.height);
     }
   }
 
   function updateViewBounds(width, height) {
-    const isExpanded = height > BAR_HEIGHT;
-    barView.setBounds({ x: 0, y: 0, width, height: BAR_HEIGHT });
-
-    if (typeof barView.setBorderRadius === 'function') {
-      // In pill mode, clip to capsule radius. In expanded mode, remove clipping so barView
-      // connects seamlessly to pageView without inward notches.
-      barView.setBorderRadius(isExpanded ? 0 : PILL_RADIUS);
-    }
-
     if (pageView) {
+      barView.setBounds({ x: 0, y: 0, width, height: BAR_HEIGHT });
+      if (typeof barView.setBorderRadius === 'function') {
+        barView.setBorderRadius(0);
+      }
       const pageHeight = Math.max(0, height - BAR_HEIGHT);
       pageView.setBounds({
         x: 0,
@@ -206,6 +199,12 @@ function createOverlayWindow() {
         width,
         height: pageHeight
       });
+    } else {
+      // Full view for barView (covers full window in onboarding or pill mode)
+      barView.setBounds({ x: 0, y: 0, width, height });
+      if (typeof barView.setBorderRadius === 'function') {
+        barView.setBorderRadius(height > BAR_HEIGHT ? 18 : PILL_RADIUS);
+      }
     }
   }
 

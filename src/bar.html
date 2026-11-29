@@ -21,6 +21,8 @@
       box-sizing: border-box;
       margin: 0;
       padding: 0;
+      scrollbar-width: none !important;
+      -ms-overflow-style: none !important;
     }
 
     html, body {
@@ -36,10 +38,15 @@
       font-family: "Segoe UI Variable", system-ui, -apple-system, sans-serif;
     }
 
-    ::-webkit-scrollbar {
+    ::-webkit-scrollbar, *::-webkit-scrollbar {
       display: none !important;
       width: 0 !important;
       height: 0 !important;
+      background: transparent !important;
+    }
+
+    body.onboarding .pill {
+      display: none !important;
     }
 
     /* Translucent glass capsule container */
@@ -733,13 +740,18 @@
     }
 
     function showOnboarding() {
+      document.body.classList.add('onboarding');
       onboardingOverlay.classList.add('visible');
       if (window.cue && window.cue.setOnboardingExpanded) {
         window.cue.setOnboardingExpanded(true);
       }
+      setTimeout(() => {
+        userNameInput.focus();
+      }, 80);
     }
 
     function hideOnboarding() {
+      document.body.classList.remove('onboarding');
       onboardingOverlay.classList.remove('visible');
       if (window.cue && window.cue.setOnboardingExpanded) {
         window.cue.setOnboardingExpanded(false);
@@ -750,6 +762,13 @@
       const name = userNameInput.value.trim() || 'User';
       document.getElementById('onboard-step-1').style.display = 'none';
       document.getElementById('onboard-step-2').style.display = 'block';
+    });
+
+    userNameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        step1Btn.click();
+      }
     });
 
     document.querySelectorAll('.provider-card').forEach(card => {
@@ -866,10 +885,20 @@
         currentDisplayUrl = data.displayUrl || '';
         isBrowsing = true;
         document.body.classList.add('browsing');
-        if (document.activeElement !== input) {
-          input.value = currentDisplayUrl;
-        }
+        // Do not overwrite input with URL: prompt bar remains clean for user input
       });
+
+      if (window.cue.onShowOnboarding) {
+        window.cue.onShowOnboarding(() => {
+          showOnboarding();
+        });
+      }
+
+      if (window.cue.onSetProvider) {
+        window.cue.onSetProvider((providerId) => {
+          setProvider(providerId);
+        });
+      }
 
       window.cue.onLoadingState((loading) => {
         if (loading) {
@@ -900,63 +929,14 @@
       }
     }
 
-    // Initialize config and provider on startup
-    initConfig();
-        document.body.classList.remove('browsing');
-        document.body.classList.remove('loading');
-      });
-
-      window.cue.onUrlChange((data) => {
-        if (!data) return;
-        currentFullUrl = data.fullUrl || '';
-        currentDisplayUrl = data.displayUrl || '';
-        isBrowsing = true;
-        document.body.classList.add('browsing');
-        if (document.activeElement !== input) {
-          input.value = currentDisplayUrl;
-        }
-      });
-
-      window.cue.onLoadingState((loading) => {
-        if (loading) {
-          document.body.classList.add('loading');
-        } else {
-          document.body.classList.remove('loading');
-        }
-      });
-
-      if (window.cue.onBrowserState) {
-        window.cue.onBrowserState((state) => {
-          if (state === 'expanded') {
-            document.body.classList.add('browsing');
-            isBrowsing = true;
-          } else {
-            document.body.classList.remove('browsing');
-            isBrowsing = false;
-          }
-        });
-      }
-    }
-
-    input.addEventListener('focus', () => {
-      if (isBrowsing && currentFullUrl) {
-        input.value = currentFullUrl;
-        input.select();
-      }
-    });
-
-    input.addEventListener('blur', () => {
-      if (isBrowsing && currentDisplayUrl) {
-        input.value = currentDisplayUrl;
-      }
-    });
-
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
         setInfoVisible(false);
-        if (window.cue && input.value.trim()) {
-          window.cue.submit(input.value.trim());
+        const query = input.value.trim();
+        if (window.cue && query) {
+          window.cue.submit(query);
+          input.value = '';
         }
       } else if (e.key === 'Escape') {
         e.preventDefault();
@@ -970,10 +950,13 @@
       }
     });
 
-    // Auto focus immediately on load so user can type straight away
+    // Auto focus immediately on load
     setTimeout(() => {
       input.focus();
     }, 50);
+
+    // Initialize config and provider on startup
+    initConfig();
   </script>
 </body>
 </html>

@@ -1,10 +1,13 @@
-const { app, globalShortcut, dialog, Tray, Menu, nativeImage, ipcMain, nativeTheme } = require('electron');
+const { app, globalShortcut, dialog, Tray, Menu, nativeImage, ipcMain, nativeTheme, screen } = require('electron');
 const path = require('path');
 const { createOverlayWindow } = require('./window');
+const { computePosition } = require('./position');
 const {
   PILL_WIDTH,
   PILL_HEIGHT,
-  BAR_HEIGHT
+  BAR_HEIGHT,
+  PANEL_WIDTH,
+  PANEL_HEIGHT
 } = require('./constants');
 const {
   setWindowManager,
@@ -36,38 +39,67 @@ if (!gotSingleInstanceLock) {
     isToggling = true;
 
     try {
-      const mode = getMode();
-      if (mode === 'hidden') {
-        setMode('following');
-        const theme = getActiveTheme();
-        if (windowManager?.barView?.webContents && !windowManager.barView.webContents.isDestroyed()) {
-          windowManager.barView.webContents.send('theme-changed', theme);
-        }
+      const win = windowManager.win;
+      const cfg = readConfig();
+      const isOnboarded = cfg.user && cfg.user.signedIn;
 
-        const win = windowManager.win;
+      if (win.isVisible()) {
+        win.hide();
+        setMode('hidden');
+        isToggling = false;
+        return;
+      }
+
+      const cursor = screen.getCursorScreenPoint();
+      const display = screen.getDisplayNearestPoint(cursor);
+      const theme = getActiveTheme();
+
+      if (windowManager?.barView?.webContents && !windowManager.barView.webContents.isDestroyed()) {
+        windowManager.barView.webContents.send('theme-changed', theme);
+      }
+
+      if (!isOnboarded) {
+        // First-time onboarding: prompt user for signup & provider selection
+        setMode('engaged');
+        const pos = computePosition({
+          cursor,
+          size: { width: 440, height: 520 },
+          workArea: display.workArea,
+          offset: 16
+        });
+        win.setBounds({ x: pos.x, y: pos.y, width: 440, height: 520 });
+        windowManager.updateViewBounds(440, 520);
+        win.setIgnoreMouseEvents(false);
         win.show();
         win.focus();
         windowManager.barView.webContents.focus();
-        windowManager.barView.webContents.send('focus-input');
-
-        startAppearAnimation(() => {
-          isToggling = false;
-          // Ensure input remains focused after appear completes
-          if (windowManager?.barView?.webContents && !windowManager.barView.webContents.isDestroyed()) {
-            windowManager.barView.webContents.send('focus-input');
-          }
-        });
+        windowManager.barView.webContents.send('show-onboarding');
       } else {
-        cancelAnimations();
-        if (mode === 'browsing') {
-          windowManager.detachPageView();
-          windowManager.barView.webContents.send('clear-input');
+        // Onboarded: open the provider AI window directly with prompt bar focused
+        setMode('browsing');
+        const provider = PROVIDERS[cfg.defaultProvider] || PROVIDERS.chatgpt;
+        if (!windowManager.getPageView()) {
+          windowManager.attachPageView(provider.homeUrl);
         }
-        setMode('hidden');
-        startDisappearAnimation(() => {
-          isToggling = false;
+
+        const pos = computePosition({
+          cursor,
+          size: { width: PANEL_WIDTH, height: PANEL_HEIGHT },
+          workArea: display.workArea,
+          offset: 16
         });
+        win.setBounds({ x: pos.x, y: pos.y, width: PANEL_WIDTH, height: PANEL_HEIGHT });
+        windowManager.updateViewBounds(PANEL_WIDTH, PANEL_HEIGHT);
+        win.setIgnoreMouseEvents(false);
+        win.show();
+        win.focus();
+        windowManager.barView.webContents.focus();
+        windowManager.barView.webContents.send('browser-state', 'expanded');
+        windowManager.barView.webContents.send('set-provider', cfg.defaultProvider);
+        windowManager.barView.webContents.send('focus-input');
       }
+
+      isToggling = false;
     } catch {
       isToggling = false;
     }
@@ -76,22 +108,10 @@ if (!gotSingleInstanceLock) {
   function handleKeyboardShortcut(event, input) {
     if (input.type !== 'keyDown') return;
 
-    // Esc: collapse browsing or hide
+    // Esc: hide window
     if (input.key === 'Escape') {
       event.preventDefault();
-      const mode = getMode();
-      if (mode === 'browsing') {
-        setMode('following');
-        startCollapseAnimation(() => {
-          windowManager.detachPageView();
-          windowManager.barView.webContents.send('clear-input');
-          windowManager.barView.webContents.send('focus-input');
-        });
-      } else if (mode === 'engaged') {
-        setMode('following');
-      } else {
-        toggleOverlay();
-      }
+      toggleOverlay();
       return;
     }
 
@@ -99,7 +119,7 @@ if (!gotSingleInstanceLock) {
     if (getMode() === 'browsing') {
       const pageView = windowManager.getPageView();
 
-      // Ctrl+L: focus address bar
+      // Ctrl+L: focus prompt bar
       if (input.control && input.key.toLowerCase() === 'l') {
         event.preventDefault();
         windowManager.win.focus();
@@ -128,13 +148,6 @@ if (!gotSingleInstanceLock) {
         pageView.webContents.reload();
         return;
       }
-
-      // Ctrl+Shift+R: Reload ignoring cache
-      if (input.control && input.shift && input.key.toLowerCase() === 'r' && pageView) {
-        event.preventDefault();
-        pageView.webContents.reloadIgnoringCache();
-        return;
-      }
     }
   }
 
@@ -146,6 +159,34 @@ if (!gotSingleInstanceLock) {
     windowManager = createOverlayWindow();
     setWindowManager(windowManager);
     setupDisplayListeners();
+
+    // Check user onboarding state
+    const initialCfg = readConfig();
+    const isOnboarded = initialCfg.user && initialCfg.user.signedIn;
+
+    if (!isOnboarded) {
+      // First-time launch: immediately display onboarding window at screen center
+      setMode('engaged');
+      const primaryDisplay = screen.getPrimaryDisplay();
+      const workArea = primaryDisplay.workArea;
+      const x = Math.round(workArea.x + (workArea.width - 440) / 2);
+      const y = Math.round(workArea.y + (workArea.height - 520) / 2);
+
+      windowManager.win.setBounds({ x, y, width: 440, height: 520 });
+      windowManager.updateViewBounds(440, 520);
+      windowManager.win.setIgnoreMouseEvents(false);
+      windowManager.win.show();
+      windowManager.win.focus();
+
+      windowManager.barView.webContents.once('did-finish-load', () => {
+        windowManager.barView.webContents.focus();
+        windowManager.barView.webContents.send('show-onboarding');
+      });
+    } else {
+      // Preload default provider in background if already signed in
+      const provider = PROVIDERS[initialCfg.defaultProvider] || PROVIDERS.chatgpt;
+      windowManager.attachPageView(provider.homeUrl);
+    }
 
     // Listen to OS system theme changes
     nativeTheme.on('updated', () => {
@@ -170,6 +211,23 @@ if (!gotSingleInstanceLock) {
       if (windowManager?.barView?.webContents && !windowManager.barView.webContents.isDestroyed()) {
         windowManager.barView.webContents.send('config-updated', updated);
       }
+      if (updated.user && updated.user.signedIn && updated.defaultProvider) {
+        const provider = PROVIDERS[updated.defaultProvider] || PROVIDERS.chatgpt;
+        windowManager.attachPageView(provider.homeUrl);
+        const win = windowManager.win;
+        const currentBounds = win.getBounds();
+        win.setBounds({
+          x: currentBounds.x,
+          y: currentBounds.y,
+          width: PANEL_WIDTH,
+          height: PANEL_HEIGHT
+        });
+        windowManager.updateViewBounds(PANEL_WIDTH, PANEL_HEIGHT);
+        setMode('browsing');
+        windowManager.barView.webContents.send('browser-state', 'expanded');
+        windowManager.barView.webContents.send('set-provider', updated.defaultProvider);
+        windowManager.barView.webContents.send('focus-input');
+      }
       return updated;
     });
 
@@ -177,8 +235,8 @@ if (!gotSingleInstanceLock) {
     ipcMain.on('set-onboarding-expanded', (_event, expanded) => {
       if (getMode() === 'browsing') return;
       const currentBounds = windowManager.win.getBounds();
-      const targetW = expanded ? 420 : PILL_WIDTH;
-      const targetH = expanded ? 480 : BAR_HEIGHT;
+      const targetW = expanded ? 440 : PILL_WIDTH;
+      const targetH = expanded ? 520 : BAR_HEIGHT;
       windowManager.win.setBounds({
         x: currentBounds.x,
         y: currentBounds.y,
@@ -207,41 +265,21 @@ if (!gotSingleInstanceLock) {
       handleKeyboardShortcut(event, input);
     });
 
-    // Submit query from search bar
+    // Submit query from prompt bar directly to chosen LLM provider
     ipcMain.on('submit-query', (_event, query) => {
       const cfg = readConfig();
+      const provider = PROVIDERS[cfg.defaultProvider] || PROVIDERS.chatgpt;
       const targetUrl = resolveUrl(query, cfg.defaultProvider);
       if (!targetUrl) return;
 
-      const newMode = transition(getMode(), 'SUBMIT');
-      setMode(newMode);
-
-      startExpandAnimation(targetUrl, () => {
-        const page = windowManager.getPageView();
-        if (page) {
-          page.webContents.setZoomFactor(0.85);
-          page.webContents.on('before-input-event', (event, input) => {
-            handleKeyboardShortcut(event, input);
-          });
-        }
-      });
+      const page = windowManager.getPageView() || windowManager.attachPageView(provider.homeUrl);
+      page.webContents.loadURL(targetUrl);
+      windowManager.barView.webContents.send('clear-input');
     });
 
-    // Cancel / Esc from search bar
+    // Cancel / Esc
     ipcMain.on('cancel-search', () => {
-      const mode = getMode();
-      if (mode === 'browsing') {
-        setMode('following');
-        startCollapseAnimation(() => {
-          windowManager.detachPageView();
-          windowManager.barView.webContents.send('clear-input');
-          windowManager.barView.webContents.send('focus-input');
-        });
-      } else if (mode === 'engaged') {
-        setMode('following');
-      } else {
-        toggleOverlay();
-      }
+      toggleOverlay();
     });
 
     // Tray Setup
