@@ -7,8 +7,7 @@
  * - header, [role="banner"], .top-bar: App header and mode switchers (hidden).
  * - .greeting, [aria-label*="Welcome"], .capabilities-list: Zero-state greeting & chips (hidden).
  * - .disclaimer, [class*="disclaimer"], .bottom-container > span: Legal text (hidden).
- * - input-area, bard-input-area, [class*="input-area-container"], form.chat-input:
- *   Prompt container (pinned to top: 0, height ~72px).
+ * - input-area, bard-input-area, .bottom-container: Prompt container (pinned to top: 0, height 72px).
  * - chat-window, infinite-scroller, .conversation-container, main:
  *   Conversation responses area (positioned below prompt area at top: 72px, scrolling independently).
  */
@@ -58,10 +57,7 @@ footer,
 /* 4. Pin Prompt Area Fixed at the Top */
 input-area,
 bard-input-area,
-.input-area-container,
-.input-area,
-[class*="input-area-container"],
-form[class*="chat-input"] {
+.bottom-container {
   position: fixed !important;
   top: 0 !important;
   left: 0 !important;
@@ -70,12 +66,74 @@ form[class*="chat-input"] {
   max-height: 72px !important;
   z-index: 10000 !important;
   margin: 0 !important;
-  padding: 8px 12px !important;
+  padding: 6px 12px !important;
   box-sizing: border-box !important;
   background-color: #131314 !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
+}
+
+/* Make sure inner input capsule spans full width with proper flex distribution */
+.input-area-container,
+.input-area,
+form[class*="chat-input"],
+.text-input-field-container {
+  position: static !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 100% !important;
+  max-height: 56px !important;
+  margin: 0 !important;
+  padding: 0 4px !important;
+  box-sizing: border-box !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  background: transparent !important;
+}
+
+/* Decrease plus icon and dictation/mic icon size */
+button[aria-label*="Upload"],
+button[aria-label*="Add"],
+button[aria-label*="mic"],
+button[aria-label*="Voice"],
+button[aria-label*="Dictation"],
+button[mat-icon-button],
+.mic-button,
+[class*="mic-button"] {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  max-width: 32px !important;
+  max-height: 32px !important;
+  padding: 0 !important;
+  margin: 0 2px !important;
+  flex-shrink: 0 !important;
+  transform: scale(0.88) !important;
+}
+
+/* Ensure text prompt area is visible, properly sized, and takes remaining width */
+rich-textarea,
+textarea,
+div[contenteditable="true"],
+.ql-editor,
+[class*="textarea"],
+[class*="text-input"],
+.text-input-field {
+  flex: 1 1 auto !important;
+  min-width: 100px !important;
+  width: auto !important;
+  font-size: 14.5px !important;
+  line-height: 1.4 !important;
+  max-height: 48px !important;
+  padding: 0 4px !important;
+  margin: 0 !important;
+  overflow-y: hidden !important;
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
 }
 
 /* 5. Position Conversation and Responses Below the Pinned Prompt Area */

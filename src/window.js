@@ -128,10 +128,20 @@ function createOverlayWindow() {
   }
 
   web.on('did-finish-load', () => {
+    try {
+      web.setZoomFactor(0.85);
+    } catch {
+      // Ignored
+    }
     applyRestyling();
   });
 
   web.on('did-navigate-in-page', () => {
+    try {
+      web.setZoomFactor(0.85);
+    } catch {
+      // Ignored
+    }
     applyRestyling();
   });
 
@@ -167,11 +177,17 @@ function createOverlayWindow() {
     return { action: 'deny' };
   });
 
-  // Deny all permission requests (camera, mic, notifications, etc.)
-  web.session.setPermissionRequestHandler((_webContents, _permission, callback) => {
+  // Allow microphone and camera access for voice dictation & attachments
+  web.session.setPermissionRequestHandler((_webContents, permission, callback) => {
+    if (permission === 'media') {
+      callback(true);
+      return;
+    }
     callback(false);
   });
-  web.session.setPermissionCheckHandler(() => false);
+  web.session.setPermissionCheckHandler((_webContents, permission) => {
+    return permission === 'media';
+  });
 
   // Cancel downloads
   web.session.on('will-download', (_event, item) => {
