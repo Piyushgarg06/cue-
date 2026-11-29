@@ -1,6 +1,12 @@
 const { app, globalShortcut, dialog, Tray, Menu, nativeImage } = require('electron');
 const path = require('path');
 const { createOverlayWindow } = require('./window');
+const {
+  startFollowing,
+  stopFollowing,
+  updateWindowPosition,
+  setupDisplayListeners
+} = require('./follower');
 
 // Enforce single instance lock to prevent duplicate background instances.
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -16,9 +22,13 @@ if (!gotSingleInstanceLock) {
     isToggling = true;
     try {
       if (overlayWindow.isVisible()) {
+        stopFollowing();
         overlayWindow.hide();
       } else {
+        // Position window immediately at cursor before making visible to avoid flash at previous coordinates.
+        updateWindowPosition(overlayWindow);
         overlayWindow.showInactive();
+        startFollowing(overlayWindow);
       }
     } finally {
       isToggling = false;
@@ -31,6 +41,7 @@ if (!gotSingleInstanceLock) {
 
   app.whenReady().then(() => {
     overlayWindow = createOverlayWindow();
+    setupDisplayListeners(overlayWindow);
 
     const iconPath = path.join(__dirname, 'icon.png');
     const trayIcon = nativeImage.createFromPath(iconPath);
@@ -67,6 +78,7 @@ if (!gotSingleInstanceLock) {
   });
 
   app.on('will-quit', () => {
+    stopFollowing();
     globalShortcut.unregisterAll();
     if (tray && !tray.isDestroyed()) {
       tray.destroy();
