@@ -2,7 +2,7 @@
 
 Cue is a Windows utility that renders a frameless, always-on-top, click-through browser pill attached to the mouse cursor. It runs in the background and toggles visibility via a global shortcut.
 
-The pill renders a compact 310 x 40 px translucent glass search bar with a live system theme default, dark/light mode toggle, shortcuts info button popover, smooth cursor-anchored appear and disappear animations, hold-Ctrl interaction, instant typing upon summon, and an embedded browser that expands downward into a 440 x 560 page panel.
+The pill renders a 340 x 44 px translucent glass search bar with a live system theme default, dark/light mode toggle, shortcuts info button popover, smooth cursor-anchored appear and disappear animations, hold-Ctrl interaction, instant typing upon summon, and an embedded browser that expands downward into a 440 x 560 page panel.
 
 ## Running
 
@@ -28,7 +28,7 @@ npm start
   - Releasing Ctrl while the cursor is inside the pill keeps it interactive so the user can type and click.
   - Moving the cursor outside the pill while Ctrl is not held immediately disengages interactive mode and resumes cursor tracking.
 - **Enter (in search bar)**: Resolves the input (direct URL, localhost/IPv4, or Google search query) and expands downward into the 440 x 560 page panel with an embedded Chromium browser as one seamless unified window.
-- **Esc**: Collapses the browser panel back into the 310 x 40 cursor-attached pill, destroying the active page view to stop media and free memory.
+- **Esc**: Collapses the browser panel back into the 340 x 44 cursor-attached pill, destroying the active page view to stop media and free memory.
 - If Alt+C cannot be registered (e.g. claimed by another application), an error dialog is displayed.
 
 ## Browser Navigation Shortcuts

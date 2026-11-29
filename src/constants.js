@@ -1,14 +1,14 @@
 // Named dimensions and geometry constants for Cue
-// Compact 310 x 40 px pill with 20 px corner radius
-const PILL_WIDTH = 310;
-const PILL_HEIGHT = 40;
-const PILL_RADIUS = 20; // Half height creates a sleek 7.75:1 capsule
+// Standard 340 x 44 px pill with 22 px corner radius
+const PILL_WIDTH = 340;
+const PILL_HEIGHT = 44;
+const PILL_RADIUS = 22; // Half height creates a sleek 7.7:1 capsule
 const CURSOR_OFFSET = 16;
 
 // Expanded browser panel dimensions
 const PANEL_WIDTH = 440;
 const PANEL_HEIGHT = 560;
-const BAR_HEIGHT = 40;
+const BAR_HEIGHT = 44;
 
 // High-precision animation timing (ms)
 const GROW_DURATION_MS = 220; // Fast and snappy appear

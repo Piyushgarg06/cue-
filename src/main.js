@@ -2,6 +2,11 @@ const { app, globalShortcut, dialog, Tray, Menu, nativeImage, ipcMain, nativeThe
 const path = require('path');
 const { createOverlayWindow } = require('./window');
 const {
+  PILL_WIDTH,
+  PILL_HEIGHT,
+  BAR_HEIGHT
+} = require('./constants');
+const {
   setWindowManager,
   getMode,
   setMode,
@@ -81,6 +86,8 @@ if (!gotSingleInstanceLock) {
           windowManager.barView.webContents.send('clear-input');
           windowManager.barView.webContents.send('focus-input');
         });
+      } else if (mode === 'engaged') {
+        setMode('following');
       } else {
         toggleOverlay();
       }
@@ -202,6 +209,8 @@ if (!gotSingleInstanceLock) {
           windowManager.barView.webContents.send('clear-input');
           windowManager.barView.webContents.send('focus-input');
         });
+      } else if (mode === 'engaged') {
+        setMode('following');
       } else {
         toggleOverlay();
       }

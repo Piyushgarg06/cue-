@@ -123,6 +123,10 @@ function startExpandAnimation(targetUrl, onComplete) {
     windowManager.attachPageView(targetUrl);
   }
 
+  if (windowManager?.barView?.webContents && !windowManager.barView.webContents.isDestroyed()) {
+    windowManager.barView.webContents.send('browser-state', 'expanded');
+  }
+
   activeAnimation = {
     type: 'expand',
     startTime: Date.now(),
@@ -281,14 +285,31 @@ function tick() {
         });
         windowManager.updateViewBounds(PILL_WIDTH, PILL_HEIGHT);
         lastBounds = { x: targetX, y: targetY, width: PILL_WIDTH, height: PILL_HEIGHT };
+        if (windowManager?.barView?.webContents && !windowManager.barView.webContents.isDestroyed()) {
+          windowManager.barView.webContents.send('browser-state', 'collapsed');
+        }
         if (onComplete) onComplete();
       }
       return;
     }
   }
 
-  // 2. Cursor tracking when in following mode
+  // 2. Cursor tracking and Ctrl discharge detection
   if (currentMode === 'following') {
+    // Discharge from cursor as soon as Ctrl is held or clicked
+    if (isCtrlDown()) {
+      currentMode = 'engaged';
+      if (win && !win.isDestroyed()) {
+        win.setIgnoreMouseEvents(false);
+        win.focus();
+        if (windowManager?.barView?.webContents && !windowManager.barView.webContents.isDestroyed()) {
+          windowManager.barView.webContents.focus();
+          windowManager.barView.webContents.send('focus-input');
+        }
+      }
+      return;
+    }
+
     const cursor = screen.getCursorScreenPoint();
     const display = screen.getDisplayNearestPoint(cursor);
     const pos = computePosition({

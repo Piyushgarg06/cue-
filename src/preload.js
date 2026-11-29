@@ -39,5 +39,10 @@ contextBridge.exposeInMainWorld('cue', {
   },
   setInfoExpanded: (expanded) => {
     ipcRenderer.send('set-info-expanded', !!expanded);
+  },
+  onBrowserState: (callback) => {
+    if (typeof callback === 'function') {
+      ipcRenderer.on('browser-state', (_event, state) => callback(state));
+    }
   }
 });

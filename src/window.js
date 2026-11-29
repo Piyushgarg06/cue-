@@ -85,9 +85,6 @@ function createOverlayWindow() {
       });
 
       pageView.setBackgroundColor('#ffffff');
-      if (typeof pageView.setBorderRadius === 'function') {
-        pageView.setBorderRadius(16);
-      }
 
       win.contentView.addChildView(pageView);
       pageView.setBounds({
@@ -191,7 +188,15 @@ function createOverlayWindow() {
   }
 
   function updateViewBounds(width, height) {
+    const isExpanded = height > BAR_HEIGHT;
     barView.setBounds({ x: 0, y: 0, width, height: BAR_HEIGHT });
+
+    if (typeof barView.setBorderRadius === 'function') {
+      // In pill mode, clip to capsule radius. In expanded mode, remove clipping so barView
+      // connects seamlessly to pageView without inward notches.
+      barView.setBorderRadius(isExpanded ? 0 : PILL_RADIUS);
+    }
+
     if (pageView) {
       const pageHeight = Math.max(0, height - BAR_HEIGHT);
       pageView.setBounds({
@@ -200,9 +205,6 @@ function createOverlayWindow() {
         width,
         height: pageHeight
       });
-      if (typeof pageView.setBorderRadius === 'function') {
-        pageView.setBorderRadius(16);
-      }
     }
   }
 

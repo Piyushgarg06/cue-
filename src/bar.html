@@ -40,8 +40,8 @@
       left: 0;
       top: 0;
       width: 100%;
-      height: 40px;
-      border-radius: 20px;
+      height: 44px;
+      border-radius: 22px;
       background: var(--pill-bg);
       backdrop-filter: blur(28px) saturate(190%);
       -webkit-backdrop-filter: blur(28px) saturate(190%);
@@ -49,8 +49,8 @@
       box-shadow: inset 0 1px 1px 0 var(--pill-highlight);
       display: flex;
       align-items: center;
-      padding: 0 8px 0 12px;
-      gap: 8px;
+      padding: 0 10px 0 14px;
+      gap: 10px;
       transition: background 0.2s cubic-bezier(0.16, 1, 0.3, 1),
                   border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
                   color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
@@ -59,8 +59,9 @@
 
     /* Seamless attachment to browser page when browsing */
     body.browsing .pill {
-      border-radius: 16px 16px 0 0;
+      border-radius: 14px 14px 0 0;
       border-bottom: 1px solid var(--pill-border);
+      height: 44px;
     }
 
     /* Search icon or loading spinner */
@@ -265,30 +266,23 @@
     <div class="actions-group">
       <!-- Dark / Light theme toggle button -->
       <button class="action-btn" id="theme-btn" title="Toggle Theme" aria-label="Toggle Theme">
-        <!-- Sun icon (shown in dark mode) -->
-        <svg class="sun-icon" viewBox="0 0 24 24">
-          <circle cx="12" cy="12" r="5"></circle>
-          <line x1="12" y1="1" x2="12" y2="3"></line>
-          <line x1="12" y1="21" x2="12" y2="23"></line>
-          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-          <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-          <line x1="1" y1="12" x2="3" y2="12"></line>
-          <line x1="21" y1="12" x2="23" y2="12"></line>
-          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+        <!-- Contrast disc icon (shown in dark mode to switch to light) -->
+        <svg class="contrast-icon" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"></circle>
+          <path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"></path>
         </svg>
-        <!-- Moon icon (shown in light mode) -->
-        <svg class="moon-icon" style="display:none;" viewBox="0 0 24 24">
+        <!-- Crescent moon icon (shown in light mode to switch to dark) -->
+        <svg class="moon-icon" style="display:none;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
         </svg>
       </button>
 
       <!-- Information button -->
       <button class="action-btn" id="info-btn" title="Shortcuts & Info" aria-label="Information">
-        <svg viewBox="0 0 24 24">
-          <circle cx="12" cy="12" r="10"></circle>
-          <line x1="12" y1="16" x2="12" y2="12"></line>
-          <line x1="12" y1="8" x2="12.01" y2="8"></line>
+        <svg class="info-icon" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"></circle>
+          <circle cx="12" cy="8" r="1.25" fill="currentColor"></circle>
+          <line x1="12" y1="11.5" x2="12" y2="16.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"></line>
         </svg>
       </button>
     </div>
@@ -333,7 +327,7 @@
     const themeBtn = document.getElementById('theme-btn');
     const infoBtn = document.getElementById('info-btn');
     const infoPopover = document.getElementById('info-popover');
-    const sunIcon = document.querySelector('.sun-icon');
+    const contrastIcon = document.querySelector('.contrast-icon');
     const moonIcon = document.querySelector('.moon-icon');
 
     let currentFullUrl = '';
@@ -354,10 +348,10 @@
       document.documentElement.style.setProperty('--icon-color', theme.iconColor || 'rgba(240,243,248,0.75)');
 
       if (isDarkMode) {
-        sunIcon.style.display = 'block';
+        contrastIcon.style.display = 'block';
         moonIcon.style.display = 'none';
       } else {
-        sunIcon.style.display = 'none';
+        contrastIcon.style.display = 'none';
         moonIcon.style.display = 'block';
       }
     }
@@ -426,6 +420,18 @@
           document.body.classList.remove('loading');
         }
       });
+
+      if (window.cue.onBrowserState) {
+        window.cue.onBrowserState((state) => {
+          if (state === 'expanded') {
+            document.body.classList.add('browsing');
+            isBrowsing = true;
+          } else {
+            document.body.classList.remove('browsing');
+            isBrowsing = false;
+          }
+        });
+      }
     }
 
     input.addEventListener('focus', () => {
