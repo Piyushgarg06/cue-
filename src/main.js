@@ -21,6 +21,7 @@ const {
 const { transition } = require('./state');
 const { resolveUrl } = require('./url-parser');
 const { getActiveTheme, toggleTheme } = require('./pointer-theme');
+const { readConfig, writeConfig, PROVIDERS } = require('./config');
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
@@ -162,6 +163,31 @@ if (!gotSingleInstanceLock) {
       }
     });
 
+    // Config IPC
+    ipcMain.handle('get-config', () => readConfig());
+    ipcMain.handle('save-config', (_event, data) => {
+      const updated = writeConfig(data);
+      if (windowManager?.barView?.webContents && !windowManager.barView.webContents.isDestroyed()) {
+        windowManager.barView.webContents.send('config-updated', updated);
+      }
+      return updated;
+    });
+
+    // Onboarding expand/collapse IPC
+    ipcMain.on('set-onboarding-expanded', (_event, expanded) => {
+      if (getMode() === 'browsing') return;
+      const currentBounds = windowManager.win.getBounds();
+      const targetW = expanded ? 420 : PILL_WIDTH;
+      const targetH = expanded ? 480 : BAR_HEIGHT;
+      windowManager.win.setBounds({
+        x: currentBounds.x,
+        y: currentBounds.y,
+        width: targetW,
+        height: targetH
+      });
+      windowManager.updateViewBounds(targetW, targetH);
+    });
+
     // Info popover expand/collapse IPC
     ipcMain.on('set-info-expanded', (_event, expanded) => {
       if (getMode() === 'browsing') return;
@@ -183,7 +209,8 @@ if (!gotSingleInstanceLock) {
 
     // Submit query from search bar
     ipcMain.on('submit-query', (_event, query) => {
-      const targetUrl = resolveUrl(query);
+      const cfg = readConfig();
+      const targetUrl = resolveUrl(query, cfg.defaultProvider);
       if (!targetUrl) return;
 
       const newMode = transition(getMode(), 'SUBMIT');
@@ -192,6 +219,7 @@ if (!gotSingleInstanceLock) {
       startExpandAnimation(targetUrl, () => {
         const page = windowManager.getPageView();
         if (page) {
+          page.webContents.setZoomFactor(0.85);
           page.webContents.on('before-input-event', (event, input) => {
             handleKeyboardShortcut(event, input);
           });

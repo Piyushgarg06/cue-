@@ -278,11 +278,249 @@
       border: 1px solid var(--pill-border);
       color: var(--pill-color);
     }
+
+    /* Onboarding Overlay */
+    .onboarding-overlay {
+      display: none;
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--card-bg);
+      backdrop-filter: blur(36px) saturate(200%);
+      -webkit-backdrop-filter: blur(36px) saturate(200%);
+      border: 1px solid var(--pill-border);
+      border-radius: 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+      padding: 22px;
+      z-index: 200;
+      flex-direction: column;
+      justify-content: space-between;
+      color: var(--pill-color);
+    }
+
+    .onboarding-overlay.visible {
+      display: flex;
+    }
+
+    .onboard-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .onboard-badge {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid var(--pill-border);
+    }
+
+    .onboard-title {
+      font-size: 17px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .genz-card {
+      margin: 14px 0;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--pill-border);
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: var(--pill-color);
+    }
+
+    .genz-highlight {
+      font-weight: 700;
+      color: #38ef7d;
+    }
+
+    .auth-form {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin: 10px 0;
+    }
+
+    .auth-input {
+      width: 100%;
+      height: 42px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid var(--pill-border);
+      color: var(--pill-color);
+      font-family: inherit;
+      font-size: 14px;
+      padding: 0 14px;
+      outline: none;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .auth-input:focus {
+      border-color: rgba(255, 255, 255, 0.35);
+      background: rgba(255, 255, 255, 0.10);
+    }
+
+    .primary-btn {
+      width: 100%;
+      height: 42px;
+      border-radius: 10px;
+      border: none;
+      background: #ffffff;
+      color: #111215;
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+
+    .primary-btn:hover {
+      opacity: 0.92;
+      transform: scale(1.01);
+    }
+
+    .primary-btn:active {
+      transform: scale(0.98);
+    }
+
+    /* Provider Selection Grid */
+    .provider-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .provider-card {
+      padding: 14px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--pill-border);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      text-align: center;
+      transition: background 0.2s ease, border-color 0.2s ease, transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .provider-card:hover {
+      background: rgba(255, 255, 255, 0.10);
+      border-color: rgba(255, 255, 255, 0.35);
+      transform: translateY(-2px);
+    }
+
+    .provider-card.active {
+      background: rgba(255, 255, 255, 0.15);
+      border-color: rgba(255, 255, 255, 0.45);
+    }
+
+    .provider-icon {
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .provider-title {
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .provider-org {
+      font-size: 11px;
+      color: var(--pill-placeholder);
+    }
+
+    /* Provider Badge in search bar */
+    .provider-badge {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--btn-hover);
+      border: 1px solid var(--pill-border);
+      color: var(--pill-color);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.15s ease, transform 0.15s ease;
+    }
+
+    .provider-badge:hover {
+      background: rgba(255, 255, 255, 0.18);
+      transform: scale(1.08);
+    }
+
+    /* Provider Switcher Dropdown */
+    .provider-dropdown {
+      display: none;
+      position: absolute;
+      top: 48px;
+      left: 10px;
+      width: 170px;
+      background: var(--card-bg);
+      backdrop-filter: blur(28px) saturate(190%);
+      -webkit-backdrop-filter: blur(28px) saturate(190%);
+      border: 1px solid var(--pill-border);
+      border-radius: 12px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+      padding: 6px;
+      z-index: 150;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .provider-dropdown.visible {
+      display: flex;
+    }
+
+    .provider-option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      color: var(--pill-color);
+      font-size: 12px;
+      font-weight: 500;
+      transition: background 0.15s ease;
+    }
+
+    .provider-option:hover {
+      background: var(--btn-hover);
+    }
+
+    .provider-option.selected {
+      background: rgba(255, 255, 255, 0.14);
+      font-weight: 600;
+    }
   </style>
 </head>
 <body>
   <div class="pill">
-    <div class="icon-container" aria-hidden="true">
+    <div class="provider-badge" id="provider-badge" title="Switch AI Provider">
+      <!-- Active Provider Icon -->
+      <svg id="badge-icon" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"></svg>
+    </div>
+
+    <div class="icon-container" aria-hidden="true" style="display:none;">
       <svg class="search-svg" viewBox="0 0 24 24">
         <circle cx="11" cy="11" r="7"></circle>
         <line x1="21" y1="21" x2="16.5" y2="16.5"></line>
@@ -293,7 +531,7 @@
     <input
       type="text"
       class="search-input"
-      placeholder="Search"
+      placeholder="Ask ChatGPT..."
       spellcheck="false"
       autocomplete="off"
     />
@@ -314,6 +552,22 @@
           <line x1="12" y1="11.5" x2="12" y2="16.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"></line>
         </svg>
       </button>
+    </div>
+  </div>
+
+  <!-- Provider switcher dropdown -->
+  <div class="provider-dropdown" id="provider-dropdown">
+    <div class="provider-option" data-id="chatgpt">
+      <span>ChatGPT (OpenAI)</span>
+    </div>
+    <div class="provider-option" data-id="gemini">
+      <span>Gemini (Google)</span>
+    </div>
+    <div class="provider-option" data-id="claude">
+      <span>Claude (Anthropic)</span>
+    </div>
+    <div class="provider-option" data-id="qwen">
+      <span>Qwen (Alibaba)</span>
     </div>
   </div>
 
@@ -351,17 +605,192 @@
     </div>
   </div>
 
+  <!-- Onboarding & Provider Selector Overlay -->
+  <div class="onboarding-overlay" id="onboarding-overlay">
+    <div>
+      <div class="onboard-header">
+        <span class="onboard-badge">Cue</span>
+        <span class="onboard-title">Welcome</span>
+      </div>
+
+      <div class="genz-card">
+        <span class="genz-highlight">no cap fr fr 🔒</span> we don't own data centers so your data is not being stored anywhere. zero servers, 100% on your machine.
+      </div>
+
+      <!-- Step 1: Sign up -->
+      <div id="onboard-step-1">
+        <div style="font-size:13px; font-weight:600; margin-bottom:8px;">Sign up / Profile</div>
+        <div class="auth-form">
+          <input type="text" id="user-name-input" class="auth-input" placeholder="Your name or handle..." autocomplete="off" />
+          <button id="step-1-btn" class="primary-btn">Continue →</button>
+        </div>
+      </div>
+
+      <!-- Step 2: Choose default AI provider -->
+      <div id="onboard-step-2" style="display:none;">
+        <div style="font-size:13px; font-weight:600; margin-bottom:4px;">Choose your default AI provider</div>
+        <div style="font-size:11.5px; opacity:0.7; margin-bottom:10px;">The prompt bar in Cue will connect directly to this LLM.</div>
+        <div class="provider-grid">
+          <div class="provider-card" data-provider="chatgpt">
+            <div class="provider-icon">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+                <path d="M22.28 9.37a5.53 5.53 0 0 0-.47-4.48 5.6 5.6 0 0 0-4.04-2.82 5.55 5.55 0 0 0-5.26 1.34 5.54 5.54 0 0 0-4.47-.47 5.6 5.6 0 0 0-2.82 4.04 5.55 5.55 0 0 0 1.34 5.26 5.54 5.54 0 0 0-.47 4.47 5.6 5.6 0 0 0 4.04 2.82 5.55 5.55 0 0 0 5.26-1.34 5.54 5.54 0 0 0 4.47.47 5.6 5.6 0 0 0 2.82-4.04 5.55 5.55 0 0 0-1.34-5.26z"/>
+              </svg>
+            </div>
+            <div class="provider-title">ChatGPT</div>
+            <div class="provider-org">OpenAI</div>
+          </div>
+          <div class="provider-card" data-provider="gemini">
+            <div class="provider-icon">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+                <path d="M12 0C12 6.627 6.627 12 0 12c6.627 0 12 5.373 12 12 0-6.627 5.373-12 12-12-6.627 0-12-5.373-12-12z"/>
+              </svg>
+            </div>
+            <div class="provider-title">Gemini</div>
+            <div class="provider-org">Google</div>
+          </div>
+          <div class="provider-card" data-provider="claude">
+            <div class="provider-icon">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+                <path d="M13.5 2c-.6 0-1.1.4-1.2 1l-1 5.5-3.5-4.2c-.4-.5-1.1-.6-1.6-.2s-.6 1.1-.2 1.6l3.8 4.5-5.5-1c-.6-.1-1.2.3-1.3.9s.3 1.2.9 1.3l5.6 1-4.2 3.5c-.5.4-.6 1.1-.2 1.6.4.5 1.1.6 1.6.2l4.5-3.8-1 5.5c-.1.6.3 1.2.9 1.3.1 0 .2 0 .3 0 .5 0 1-.4 1.1-1l1-5.5 3.5 4.2c.4.5 1.1.6 1.6.2.5-.4.6-1.1.2-1.6l-3.8-4.5 5.5 1c.6.1 1.2-.3 1.3-.9s-.3-1.2-.9-1.3l-5.6-1 4.2-3.5c.5-.4.6-1.1.2-1.6-.4-.5-1.1-.6-1.6-.2l-4.5 3.8 1-5.5c.1-.6-.3-1.2-.9-1.3-.1 0-.2 0-.3 0z"/>
+              </svg>
+            </div>
+            <div class="provider-title">Claude</div>
+            <div class="provider-org">Anthropic</div>
+          </div>
+          <div class="provider-card" data-provider="qwen">
+            <div class="provider-icon">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+                <path d="M12 2L2 7.5v9L12 22l10-5.5v-9L12 2zm0 2.2l7.6 4.2L12 12.6 4.4 8.4 12 4.2zM4 9.9l7 3.8v7.4l-7-3.8V9.9zm9 11.2v-7.4l7-3.8v7.4l-7 3.8z"/>
+              </svg>
+            </div>
+            <div class="provider-title">Qwen</div>
+            <div class="provider-org">Alibaba</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
     const input = document.querySelector('.search-input');
     const themeBtn = document.getElementById('theme-btn');
     const infoBtn = document.getElementById('info-btn');
     const infoPopover = document.getElementById('info-popover');
     const moonIcon = document.querySelector('.theme-moon-icon');
+    const providerBadge = document.getElementById('provider-badge');
+    const badgeIcon = document.getElementById('badge-icon');
+    const providerDropdown = document.getElementById('provider-dropdown');
+    const onboardingOverlay = document.getElementById('onboarding-overlay');
+    const userNameInput = document.getElementById('user-name-input');
+    const step1Btn = document.getElementById('step-1-btn');
+
+    const PROVIDER_ICONS = {
+      chatgpt: '<path d="M22.28 9.37a5.53 5.53 0 0 0-.47-4.48 5.6 5.6 0 0 0-4.04-2.82 5.55 5.55 0 0 0-5.26 1.34 5.54 5.54 0 0 0-4.47-.47 5.6 5.6 0 0 0-2.82 4.04 5.55 5.55 0 0 0 1.34 5.26 5.54 5.54 0 0 0-.47 4.47 5.6 5.6 0 0 0 4.04 2.82 5.55 5.55 0 0 0 5.26-1.34 5.54 5.54 0 0 0 4.47.47 5.6 5.6 0 0 0 2.82-4.04 5.55 5.55 0 0 0-1.34-5.26z"/>',
+      gemini: '<path d="M12 0C12 6.627 6.627 12 0 12c6.627 0 12 5.373 12 12 0-6.627 5.373-12 12-12-6.627 0-12-5.373-12-12z"/>',
+      claude: '<path d="M13.5 2c-.6 0-1.1.4-1.2 1l-1 5.5-3.5-4.2c-.4-.5-1.1-.6-1.6-.2s-.6 1.1-.2 1.6l3.8 4.5-5.5-1c-.6-.1-1.2.3-1.3.9s.3 1.2.9 1.3l5.6 1-4.2 3.5c-.5.4-.6 1.1-.2 1.6.4.5 1.1.6 1.6.2l4.5-3.8-1 5.5c-.1.6.3 1.2.9 1.3.1 0 .2 0 .3 0 .5 0 1-.4 1.1-1l1-5.5 3.5 4.2c.4.5 1.1.6 1.6.2.5-.4.6-1.1.2-1.6l-3.8-4.5 5.5 1c.6.1 1.2-.3 1.3-.9s-.3-1.2-.9-1.3l-5.6-1 4.2-3.5c.5-.4.6-1.1.2-1.6-.4-.5-1.1-.6-1.6-.2l-4.5 3.8 1-5.5c.1-.6-.3-1.2-.9-1.3-.1 0-.2 0-.3 0z"/>',
+      qwen: '<path d="M12 2L2 7.5v9L12 22l10-5.5v-9L12 2zm0 2.2l7.6 4.2L12 12.6 4.4 8.4 12 4.2zM4 9.9l7 3.8v7.4l-7-3.8V9.9zm9 11.2v-7.4l7-3.8v7.4l-7 3.8z"/>'
+    };
+
+    const PROVIDER_NAMES = {
+      chatgpt: 'ChatGPT',
+      gemini: 'Gemini',
+      claude: 'Claude',
+      qwen: 'Qwen'
+    };
 
     let currentFullUrl = '';
     let currentDisplayUrl = '';
     let isBrowsing = false;
     let isDarkMode = true;
+    let currentProvider = 'chatgpt';
+
+    function setProvider(providerId) {
+      currentProvider = providerId || 'chatgpt';
+      badgeIcon.innerHTML = PROVIDER_ICONS[currentProvider] || PROVIDER_ICONS.chatgpt;
+      const name = PROVIDER_NAMES[currentProvider] || 'ChatGPT';
+      input.placeholder = `Ask ${name}...`;
+      document.querySelectorAll('.provider-option').forEach(el => {
+        el.classList.toggle('selected', el.dataset.id === currentProvider);
+      });
+      document.querySelectorAll('.provider-card').forEach(card => {
+        card.classList.toggle('active', card.dataset.provider === currentProvider);
+      });
+    }
+
+    async function initConfig() {
+      if (!window.cue || !window.cue.getConfig) return;
+      try {
+        const cfg = await window.cue.getConfig();
+        if (!cfg.user || !cfg.user.signedIn) {
+          showOnboarding();
+        } else {
+          setProvider(cfg.defaultProvider || 'chatgpt');
+        }
+      } catch {
+        setProvider('chatgpt');
+      }
+    }
+
+    function showOnboarding() {
+      onboardingOverlay.classList.add('visible');
+      if (window.cue && window.cue.setOnboardingExpanded) {
+        window.cue.setOnboardingExpanded(true);
+      }
+    }
+
+    function hideOnboarding() {
+      onboardingOverlay.classList.remove('visible');
+      if (window.cue && window.cue.setOnboardingExpanded) {
+        window.cue.setOnboardingExpanded(false);
+      }
+    }
+
+    step1Btn.addEventListener('click', () => {
+      const name = userNameInput.value.trim() || 'User';
+      document.getElementById('onboard-step-1').style.display = 'none';
+      document.getElementById('onboard-step-2').style.display = 'block';
+    });
+
+    document.querySelectorAll('.provider-card').forEach(card => {
+      card.addEventListener('click', async () => {
+        const providerId = card.dataset.provider;
+        const name = userNameInput.value.trim() || 'User';
+        if (window.cue && window.cue.saveConfig) {
+          await window.cue.saveConfig({
+            user: { name, signedIn: true },
+            defaultProvider: providerId
+          });
+        }
+        setProvider(providerId);
+        hideOnboarding();
+        setTimeout(() => input.focus(), 100);
+      });
+    });
+
+    providerBadge.addEventListener('click', (e) => {
+      e.stopPropagation();
+      providerDropdown.classList.toggle('visible');
+    });
+
+    document.querySelectorAll('.provider-option').forEach(opt => {
+      opt.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const id = opt.dataset.id;
+        if (window.cue && window.cue.saveConfig) {
+          await window.cue.saveConfig({ defaultProvider: id });
+        }
+        setProvider(id);
+        providerDropdown.classList.remove('visible');
+        input.focus();
+      });
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!providerDropdown.contains(e.target) && e.target !== providerBadge) {
+        providerDropdown.classList.remove('visible');
+      }
+    });
 
     function applyTheme(theme) {
       if (!theme) return;
@@ -427,6 +856,52 @@
         currentDisplayUrl = '';
         isBrowsing = false;
         setInfoVisible(false);
+        document.body.classList.remove('browsing');
+        document.body.classList.remove('loading');
+      });
+
+      window.cue.onUrlChange((data) => {
+        if (!data) return;
+        currentFullUrl = data.fullUrl || '';
+        currentDisplayUrl = data.displayUrl || '';
+        isBrowsing = true;
+        document.body.classList.add('browsing');
+        if (document.activeElement !== input) {
+          input.value = currentDisplayUrl;
+        }
+      });
+
+      window.cue.onLoadingState((loading) => {
+        if (loading) {
+          document.body.classList.add('loading');
+        } else {
+          document.body.classList.remove('loading');
+        }
+      });
+
+      if (window.cue.onBrowserState) {
+        window.cue.onBrowserState((state) => {
+          if (state === 'expanded') {
+            document.body.classList.add('browsing');
+            isBrowsing = true;
+          } else {
+            document.body.classList.remove('browsing');
+            isBrowsing = false;
+          }
+        });
+      }
+
+      if (window.cue.onConfigUpdated) {
+        window.cue.onConfigUpdated((cfg) => {
+          if (cfg && cfg.defaultProvider) {
+            setProvider(cfg.defaultProvider);
+          }
+        });
+      }
+    }
+
+    // Initialize config and provider on startup
+    initConfig();
         document.body.classList.remove('browsing');
         document.body.classList.remove('loading');
       });

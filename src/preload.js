@@ -40,9 +40,19 @@ contextBridge.exposeInMainWorld('cue', {
   setInfoExpanded: (expanded) => {
     ipcRenderer.send('set-info-expanded', !!expanded);
   },
+  setOnboardingExpanded: (expanded) => {
+    ipcRenderer.send('set-onboarding-expanded', !!expanded);
+  },
   onBrowserState: (callback) => {
     if (typeof callback === 'function') {
       ipcRenderer.on('browser-state', (_event, state) => callback(state));
+    }
+  },
+  getConfig: () => ipcRenderer.invoke('get-config'),
+  saveConfig: (data) => ipcRenderer.invoke('save-config', data),
+  onConfigUpdated: (callback) => {
+    if (typeof callback === 'function') {
+      ipcRenderer.on('config-updated', (_event, cfg) => callback(cfg));
     }
   }
 });

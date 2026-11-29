@@ -163,6 +163,7 @@ function createOverlayWindow() {
       });
 
       web.on('did-stop-loading', () => {
+        web.setZoomFactor(0.85);
         if (!barView.webContents.isDestroyed()) {
           barView.webContents.send('loading-state', false);
         }

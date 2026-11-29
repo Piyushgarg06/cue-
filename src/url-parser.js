@@ -1,16 +1,25 @@
+const { PROVIDERS } = require('./config');
+
 const SEARCH_ENGINE_PREFIX = 'https://www.google.com/search?q=';
 
 /**
- * Resolves user input from the search pill into a target destination URL.
- * Disallowed schemes (javascript:, file:, data:, about:) are treated as search queries.
+ * Resolves user input into a target URL.
+ * If user entered an explicit URL or domain, opens it directly.
+ * Otherwise, routes to the user's chosen LLM provider prompt endpoint.
  *
  * @param {string} rawInput
- * @returns {string|null} Fully-qualified http/https URL string or null if empty.
+ * @param {string} [providerId] 'chatgpt' | 'gemini' | 'claude' | 'qwen'
+ * @returns {string|null}
  */
-function resolveUrl(rawInput) {
+function resolveUrl(rawInput, providerId) {
   if (typeof rawInput !== 'string') return null;
   const text = rawInput.trim();
   if (!text) return null;
+
+  const provider = (providerId && PROVIDERS[providerId]) ? PROVIDERS[providerId] : null;
+  const queryFallback = provider
+    ? provider.queryUrl(text)
+    : `${SEARCH_ENGINE_PREFIX}${encodeURIComponent(text)}`;
 
   // Explicit http:// or https:// scheme
   if (/^https?:\/\//i.test(text)) {
@@ -20,16 +29,16 @@ function resolveUrl(rawInput) {
         return parsed.href;
       }
     } catch {
-      return `${SEARCH_ENGINE_PREFIX}${encodeURIComponent(text)}`;
+      return queryFallback;
     }
   }
 
-  // Disallowed explicit schemes (e.g. javascript:, file:, data:, chrome:, about:)
+  // Disallowed explicit schemes
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//i.test(text) || /^(javascript|file|data|chrome|about):/i.test(text)) {
-    return `${SEARCH_ENGINE_PREFIX}${encodeURIComponent(text)}`;
+    return queryFallback;
   }
 
-  // Single token with no spaces
+  // Single token with no spaces (domain / localhost / IP)
   if (!/\s/.test(text)) {
     const isLocalhost = /^localhost(:\d+)?(\/.*)?$/i.test(text);
     const isIpv4 = /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(:\d+)?(\/.*)?$/.test(text);
@@ -54,7 +63,7 @@ function resolveUrl(rawInput) {
     }
   }
 
-  return `${SEARCH_ENGINE_PREFIX}${encodeURIComponent(text)}`;
+  return queryFallback;
 }
 
 /**

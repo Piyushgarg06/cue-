@@ -2,7 +2,15 @@
 
 Cue is a Windows utility that renders a frameless, always-on-top, click-through browser pill attached to the mouse cursor. It runs in the background and toggles visibility via a global shortcut.
 
-The pill renders a 340 x 44 px translucent glass search bar with a live system theme default, dark/light mode toggle, shortcuts info button popover, smooth cursor-anchored appear and disappear animations, hold-Ctrl interaction, instant typing upon summon, and an embedded browser that expands downward into a 440 x 560 page panel.
+The pill renders a 340 x 44 px translucent glass AI prompt bar with live system theme detection, dark/light mode toggle with a modern animated moon icon, instant typing upon summon, and an embedded browser supporting direct prompts to **ChatGPT**, **Gemini**, **Claude**, and **Qwen**.
+
+## First Launch & Onboarding
+
+When Cue is first summoned:
+- **Zero-Cloud Privacy**: Displays our Gen-Z local assurance: *"no cap fr fr 🔒 we don't own data centers so your data is not being stored anywhere. zero servers, 100% on your machine."*
+- **Local Account**: Quick profile creation stored strictly on your local device.
+- **Provider Chooser**: Select your default AI provider (**ChatGPT**, **Gemini**, **Claude**, or **Qwen**) with official SVG logos.
+- **Live Provider Switcher**: Click the provider icon directly inside the prompt bar anytime to switch LLMs on the fly.
 
 ## Running
 
