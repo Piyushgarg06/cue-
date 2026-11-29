@@ -4,7 +4,27 @@ const { pathToFileURL } = require('url');
 const { PILL_WIDTH, PILL_HEIGHT, PILL_RADIUS } = require('./constants');
 
 function createOverlayWindow() {
-  // Direct BrowserWindow loading avoids layer synchronization overhead and compositor artifacts on Windows.
+  const rawUrl = process.env.CUE_URL ? process.env.CUE_URL.trim() : null;
+  const isCustomUrl = Boolean(rawUrl);
+
+  let targetUrl;
+  let allowedOrigin = null;
+
+  if (isCustomUrl) {
+    try {
+      const parsed = new URL(rawUrl);
+      targetUrl = parsed.href;
+      allowedOrigin = parsed.origin;
+    } catch {
+      targetUrl = pathToFileURL(path.join(__dirname, 'bar.html')).href;
+    }
+  } else {
+    targetUrl = pathToFileURL(path.join(__dirname, 'bar.html')).href;
+  }
+
+  // Preload is strictly scoped to the local bar.html search interface. Never attach to CUE_URL.
+  const preloadPath = isCustomUrl ? undefined : path.join(__dirname, 'preload.js');
+
   const win = new BrowserWindow({
     width: PILL_WIDTH,
     height: PILL_HEIGHT,
@@ -14,43 +34,28 @@ function createOverlayWindow() {
     skipTaskbar: true,
     focusable: false,
     show: false,
-    backgroundColor: '#111418',
+    transparent: true,
+    hasShadow: false,
+    backgroundColor: '#00000000',
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      webSecurity: true
-      // No preload script is loaded because Cue does not inject scripts or expose IPC to loaded pages.
+      webSecurity: true,
+      preload: preloadPath
     }
   });
 
   win.setMenu(null);
   // 'screen-saver' level ensures the overlay stays above fullscreen-windowed applications.
   win.setAlwaysOnTop(true, 'screen-saver');
-  // Pass all mouse events through to underlying windows.
+  // Pass mouse events through by default until hold-Ctrl engages.
   win.setIgnoreMouseEvents(true);
 
   // Deny all attempts to spawn popups or secondary windows.
   win.webContents.setWindowOpenHandler(() => {
     return { action: 'deny' };
   });
-
-  const rawUrl = process.env.CUE_URL ? process.env.CUE_URL.trim() : null;
-  let targetUrl;
-  let allowedOrigin = null;
-
-  if (rawUrl) {
-    try {
-      const parsed = new URL(rawUrl);
-      targetUrl = parsed.href;
-      allowedOrigin = parsed.origin;
-    } catch {
-      // Fallback to local test page if CUE_URL is malformed.
-      targetUrl = pathToFileURL(path.join(__dirname, 'test-page.html')).href;
-    }
-  } else {
-    targetUrl = pathToFileURL(path.join(__dirname, 'test-page.html')).href;
-  }
 
   // Prevent navigation away from the loaded origin.
   win.webContents.on('will-navigate', (event, navigationUrl) => {
