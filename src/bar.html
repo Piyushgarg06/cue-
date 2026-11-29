@@ -26,12 +26,20 @@
     html, body {
       width: 100%;
       height: 100%;
-      overflow: visible;
+      overflow: hidden !important;
+      scrollbar-width: none !important;
+      -ms-overflow-style: none !important;
       background: transparent !important;
       background-color: transparent !important;
       user-select: none;
       -webkit-user-select: none;
       font-family: "Segoe UI Variable", system-ui, -apple-system, sans-serif;
+    }
+
+    ::-webkit-scrollbar {
+      display: none !important;
+      width: 0 !important;
+      height: 0 !important;
     }
 
     /* Translucent glass capsule container */
@@ -43,10 +51,10 @@
       height: 44px;
       border-radius: 22px;
       background: var(--pill-bg);
-      backdrop-filter: blur(28px) saturate(190%);
-      -webkit-backdrop-filter: blur(28px) saturate(190%);
+      backdrop-filter: blur(32px) saturate(200%);
+      -webkit-backdrop-filter: blur(32px) saturate(200%);
       border: 1px solid var(--pill-border);
-      box-shadow: inset 0 1px 1px 0 var(--pill-highlight);
+      box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.45), inset 0 1px 1px 0 var(--pill-highlight);
       display: flex;
       align-items: center;
       padding: 0 10px 0 14px;
@@ -54,7 +62,13 @@
       transition: background 0.2s cubic-bezier(0.16, 1, 0.3, 1),
                   border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
                   color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+                  box-shadow 0.25s ease,
                   border-radius 0.2s ease;
+    }
+
+    .pill:focus-within {
+      border-color: rgba(255, 255, 255, 0.30);
+      box-shadow: 0 12px 36px -4px rgba(0, 0, 0, 0.55), inset 0 1px 1.5px 0 var(--pill-highlight);
     }
 
     /* Seamless attachment to browser page when browsing */
@@ -62,6 +76,7 @@
       border-radius: 14px 14px 0 0;
       border-bottom: 1px solid var(--pill-border);
       height: 44px;
+      box-shadow: none;
     }
 
     /* Search icon or loading spinner */
@@ -139,9 +154,9 @@
     }
 
     .action-btn {
-      width: 28px;
-      height: 28px;
-      border-radius: 14px;
+      width: 30px;
+      height: 30px;
+      border-radius: 15px;
       border: none;
       background: transparent;
       color: var(--icon-color);
@@ -149,7 +164,9 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease;
+      transition: background 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+                  color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+                  transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
       outline: none;
       -webkit-app-region: no-drag;
     }
@@ -157,10 +174,26 @@
     .action-btn:hover {
       background: var(--btn-hover);
       color: var(--pill-color);
+      transform: scale(1.12);
     }
 
     .action-btn:active {
       transform: scale(0.92);
+    }
+
+    .action-btn.spin-anim svg {
+      animation: themeFlip 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes themeFlip {
+      0% { transform: rotate(0deg) scale(0.85); }
+      50% { transform: rotate(180deg) scale(1.2); }
+      100% { transform: rotate(360deg) scale(1); }
+    }
+
+    .theme-moon-icon {
+      filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.32));
+      transition: filter 0.2s ease;
     }
 
     .action-btn svg {
@@ -175,16 +208,17 @@
 
     /* Information Popover */
     .info-popover {
+      display: none;
       position: absolute;
-      top: 46px;
-      right: 0;
+      top: 48px;
+      right: 4px;
       width: 270px;
       background: var(--card-bg);
       backdrop-filter: blur(28px) saturate(190%);
       -webkit-backdrop-filter: blur(28px) saturate(190%);
       border: 1px solid var(--pill-border);
       border-radius: 14px;
-      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.4), inset 0 1px 1px 0 var(--pill-highlight);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45), inset 0 1px 1px 0 var(--pill-highlight);
       padding: 14px;
       color: var(--pill-color);
       font-size: 12px;
@@ -197,6 +231,7 @@
     }
 
     .info-popover.visible {
+      display: block;
       opacity: 1;
       pointer-events: auto;
       transform: translateY(0) scale(1);
@@ -264,15 +299,9 @@
     />
 
     <div class="actions-group">
-      <!-- Dark / Light theme toggle button -->
+      <!-- Dark / Light theme toggle button with modern moon icon -->
       <button class="action-btn" id="theme-btn" title="Toggle Theme" aria-label="Toggle Theme">
-        <!-- Contrast disc icon (shown in dark mode to switch to light) -->
-        <svg class="contrast-icon" viewBox="0 0 24 24" fill="none">
-          <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"></circle>
-          <path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"></path>
-        </svg>
-        <!-- Crescent moon icon (shown in light mode to switch to dark) -->
-        <svg class="moon-icon" style="display:none;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg class="theme-moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
         </svg>
       </button>
@@ -327,8 +356,7 @@
     const themeBtn = document.getElementById('theme-btn');
     const infoBtn = document.getElementById('info-btn');
     const infoPopover = document.getElementById('info-popover');
-    const contrastIcon = document.querySelector('.contrast-icon');
-    const moonIcon = document.querySelector('.moon-icon');
+    const moonIcon = document.querySelector('.theme-moon-icon');
 
     let currentFullUrl = '';
     let currentDisplayUrl = '';
@@ -348,16 +376,17 @@
       document.documentElement.style.setProperty('--icon-color', theme.iconColor || 'rgba(240,243,248,0.75)');
 
       if (isDarkMode) {
-        contrastIcon.style.display = 'block';
-        moonIcon.style.display = 'none';
+        moonIcon.style.filter = 'drop-shadow(0 0 4px rgba(255, 255, 255, 0.35))';
       } else {
-        contrastIcon.style.display = 'none';
-        moonIcon.style.display = 'block';
+        moonIcon.style.filter = 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.22))';
       }
     }
 
     themeBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      themeBtn.classList.remove('spin-anim');
+      void themeBtn.offsetWidth; // Trigger reflow for restartable animation
+      themeBtn.classList.add('spin-anim');
       if (window.cue) {
         window.cue.toggleTheme();
       }
