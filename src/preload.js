@@ -1,11 +1,13 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-// Expose minimal IPC surface strictly for the local search bar page.
 contextBridge.exposeInMainWorld('cue', {
   onThemeChange: (callback) => {
     if (typeof callback === 'function') {
       ipcRenderer.on('theme-changed', (_event, theme) => callback(theme));
     }
+  },
+  toggleTheme: () => {
+    ipcRenderer.send('toggle-theme');
   },
   onFocusInput: (callback) => {
     if (typeof callback === 'function') {
@@ -34,5 +36,8 @@ contextBridge.exposeInMainWorld('cue', {
   },
   cancel: () => {
     ipcRenderer.send('cancel-search');
+  },
+  setInfoExpanded: (expanded) => {
+    ipcRenderer.send('set-info-expanded', !!expanded);
   }
 });

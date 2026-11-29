@@ -6,7 +6,7 @@ test('maps white pointer (0, null, undefined) to light theme', () => {
   assert.equal(mapCursorTypeToTheme(0).name, 'light');
   assert.equal(mapCursorTypeToTheme(null).name, 'light');
   assert.equal(mapCursorTypeToTheme(undefined).name, 'light');
-  assert.equal(mapCursorTypeToTheme(0).color, '#f3f5f8');
+  assert.equal(mapCursorTypeToTheme(0).color, '#15171c');
 });
 
 test('maps black pointer (1) to dark theme', () => {

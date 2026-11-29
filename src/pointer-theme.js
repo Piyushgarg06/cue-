@@ -1,43 +1,66 @@
-const { execFile } = require('child_process');
-
-/**
- * Windows Accessibility Registry Mapping:
- * Location: HKCU\Software\Microsoft\Accessibility
- * Value: CursorType (REG_DWORD)
- *   0x0 (0) = White pointer (default)
- *   0x1 (1) = Black pointer
- *   0x2 (2) = Inverted pointer
- *   0x3 (3) = Custom color pointer (color stored in CursorColor REG_DWORD)
- *
- * Both themes are styled as translucent dark glass (not pitch black) per explicit design requirements.
- */
-
-const THEME_LIGHT = {
-  name: 'light',
-  bg: 'rgba(28, 30, 36, 0.82)', // Translucent charcoal glass, not pitch black
-  border: 'rgba(255, 255, 255, 0.20)',
-  color: '#f3f5f8',
-  placeholder: 'rgba(240, 243, 248, 0.45)',
-  highlight: 'rgba(255, 255, 255, 0.25)'
-};
+let nativeTheme = null;
+try {
+  const electron = require('electron');
+  nativeTheme = electron.nativeTheme;
+} catch {
+  nativeTheme = null;
+}
 
 const THEME_DARK = {
   name: 'dark',
-  bg: 'rgba(20, 21, 26, 0.82)', // Translucent deep charcoal glass, not pitch black
-  border: 'rgba(255, 255, 255, 0.18)',
+  bg: 'rgba(22, 24, 29, 0.82)',
+  cardBg: 'rgba(18, 19, 23, 0.95)',
+  border: 'rgba(255, 255, 255, 0.14)',
   color: '#f3f5f8',
-  placeholder: 'rgba(240, 243, 248, 0.45)',
-  highlight: 'rgba(255, 255, 255, 0.22)'
+  placeholder: 'rgba(240, 243, 248, 0.42)',
+  highlight: 'rgba(255, 255, 255, 0.20)',
+  btnHover: 'rgba(255, 255, 255, 0.10)',
+  iconColor: 'rgba(240, 243, 248, 0.75)'
 };
 
-let cachedTheme = THEME_DARK;
+const THEME_LIGHT = {
+  name: 'light',
+  bg: 'rgba(248, 249, 252, 0.85)',
+  cardBg: 'rgba(255, 255, 255, 0.96)',
+  border: 'rgba(0, 0, 0, 0.10)',
+  color: '#15171c',
+  placeholder: 'rgba(21, 23, 28, 0.45)',
+  highlight: 'rgba(255, 255, 255, 0.90)',
+  btnHover: 'rgba(0, 0, 0, 0.06)',
+  iconColor: 'rgba(21, 23, 28, 0.70)'
+};
 
-/**
- * Pure function mapping registry CursorType to theme definition.
- *
- * @param {number|null|undefined} cursorType
- * @returns {typeof THEME_DARK}
- */
+let userOverride = null; // 'dark' | 'light' | null (null = follow system)
+
+function getSystemTheme() {
+  if (nativeTheme && typeof nativeTheme.shouldUseDarkColors === 'boolean') {
+    return nativeTheme.shouldUseDarkColors ? THEME_DARK : THEME_LIGHT;
+  }
+  return THEME_DARK;
+}
+
+function getActiveTheme() {
+  if (userOverride === 'dark') return THEME_DARK;
+  if (userOverride === 'light') return THEME_LIGHT;
+  return getSystemTheme();
+}
+
+function toggleTheme() {
+  const current = getActiveTheme();
+  userOverride = current.name === 'dark' ? 'light' : 'dark';
+  return getActiveTheme();
+}
+
+function setThemeMode(mode) {
+  if (mode === 'dark' || mode === 'light') {
+    userOverride = mode;
+  } else {
+    userOverride = null;
+  }
+  return getActiveTheme();
+}
+
+// Compatibility mappings for tests
 function mapCursorTypeToTheme(cursorType) {
   if (cursorType === 0 || cursorType === null || cursorType === undefined) {
     return THEME_LIGHT;
@@ -45,49 +68,20 @@ function mapCursorTypeToTheme(cursorType) {
   return THEME_DARK;
 }
 
-/**
- * Reads Windows pointer setting asynchronously with a 100ms timeout.
- *
- * @returns {Promise<typeof THEME_DARK>}
- */
 function readPointerTheme() {
-  return new Promise((resolve) => {
-    let settled = false;
-
-    const timeout = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        resolve(cachedTheme);
-      }
-    }, 100);
-
-    execFile('reg', ['query', 'HKCU\\Software\\Microsoft\\Accessibility', '/v', 'CursorType'], (error, stdout) => {
-      if (settled) return;
-      clearTimeout(timeout);
-      settled = true;
-
-      if (error || !stdout) {
-        resolve(cachedTheme);
-        return;
-      }
-
-      const match = stdout.match(/CursorType\s+REG_DWORD\s+0x([0-9a-fA-F]+)/);
-      if (match) {
-        const typeVal = parseInt(match[1], 16);
-        cachedTheme = mapCursorTypeToTheme(typeVal);
-      }
-      resolve(cachedTheme);
-    });
-  });
+  return Promise.resolve(getActiveTheme());
 }
 
 function getCachedTheme() {
-  return cachedTheme;
+  return getActiveTheme();
 }
 
 module.exports = {
-  THEME_LIGHT,
   THEME_DARK,
+  THEME_LIGHT,
+  getActiveTheme,
+  toggleTheme,
+  setThemeMode,
   mapCursorTypeToTheme,
   readPointerTheme,
   getCachedTheme

@@ -1,21 +1,21 @@
-// Named dimensions and geometry constants for Cue 0.3 Browser Pill
-const PILL_WIDTH = 340;
-const PILL_HEIGHT = 44;
-const PILL_RADIUS = 22; // Half the height, creating a fully rounded 8:1 capsule shape.
-const CURSOR_OFFSET = 16; // Distance in pixels between cursor tip and window edge.
+// Named dimensions and geometry constants for Cue
+// Compact 310 x 40 px pill with 20 px corner radius
+const PILL_WIDTH = 310;
+const PILL_HEIGHT = 40;
+const PILL_RADIUS = 20; // Half height creates a sleek 7.75:1 capsule
+const CURSOR_OFFSET = 16;
 
-// Expanded panel dimensions
+// Expanded browser panel dimensions
 const PANEL_WIDTH = 440;
 const PANEL_HEIGHT = 560;
-const BAR_HEIGHT = 44;
+const BAR_HEIGHT = 40;
 
-// Animation timing in milliseconds
-const GROW_DURATION_MS = 240; // Appear animation duration
-const SHRINK_DURATION_MS = 200; // Disappear animation duration
-const EXPAND_DURATION_MS = 280; // Panel expand duration
-const COLLAPSE_DURATION_MS = 220; // Panel collapse duration
+// High-precision animation timing (ms)
+const GROW_DURATION_MS = 220; // Fast and snappy appear
+const SHRINK_DURATION_MS = 180; // Smooth collapse back into cursor
+const EXPAND_DURATION_MS = 260; // Fluid downward expansion into browser
+const COLLAPSE_DURATION_MS = 200; // Swift collapse back to pill
 
-// Interaction thresholds
 const CTRL_HOLD_THRESHOLD_MS = 250;
 
 module.exports = {

@@ -21,7 +21,7 @@ function createOverlayWindow() {
     hasShadow: false,
     resizable: false,
     skipTaskbar: true,
-    focusable: false,
+    focusable: true,
     show: false,
     backgroundColor: '#00000000',
     webPreferences: {
@@ -34,13 +34,13 @@ function createOverlayWindow() {
 
   win.setMenu(null);
   win.setAlwaysOnTop(true, 'screen-saver');
-  win.setIgnoreMouseEvents(true);
+  win.setIgnoreMouseEvents(false);
 
   if (win.contentView && typeof win.contentView.setBackgroundColor === 'function') {
     win.contentView.setBackgroundColor('#00000000');
   }
 
-  // Bar View: hosts the search and address bar pill
+  // Bar View: hosts the search bar, theme toggle, and info buttons
   const isCustomUrl = !!(process.env.CUE_URL && process.env.CUE_URL.trim());
   const barView = new WebContentsView({
     webPreferences: {
@@ -52,10 +52,7 @@ function createOverlayWindow() {
     }
   });
 
-  // Explicit transparent background prevents Chromium from painting an opaque white rectangle
   barView.setBackgroundColor('#00000000');
-
-  // Native capsule clipping for the pill shape
   if (typeof barView.setBorderRadius === 'function') {
     barView.setBorderRadius(PILL_RADIUS);
   }
@@ -63,7 +60,7 @@ function createOverlayWindow() {
   win.contentView.addChildView(barView);
   barView.setBounds({ x: 0, y: 0, width: PILL_WIDTH, height: BAR_HEIGHT });
 
-  // Deny new windows from the bar
+  // Deny popup windows from bar
   barView.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
   const barUrl = isCustomUrl
@@ -75,106 +72,109 @@ function createOverlayWindow() {
   let pageView = null;
 
   function attachPageView(targetUrl) {
-    detachPageView();
+    if (!pageView) {
+      pageView = new WebContentsView({
+        webPreferences: {
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+          webSecurity: true,
+          partition: 'persist:cue-browser',
+          devTools: false
+        }
+      });
 
-    pageView = new WebContentsView({
-      webPreferences: {
-        sandbox: true,
-        contextIsolation: true,
-        nodeIntegration: false,
-        webSecurity: true,
-        partition: 'persist:cue-browser',
-        devTools: false
+      pageView.setBackgroundColor('#ffffff');
+      if (typeof pageView.setBorderRadius === 'function') {
+        pageView.setBorderRadius(16);
       }
-    });
 
-    // Solid background prevents transparent web pages from showing through to the desktop
-    pageView.setBackgroundColor('#ffffff');
+      win.contentView.addChildView(pageView);
+      pageView.setBounds({
+        x: 0,
+        y: BAR_HEIGHT,
+        width: PANEL_WIDTH,
+        height: Math.max(0, PANEL_HEIGHT - BAR_HEIGHT)
+      });
 
-    win.contentView.addChildView(pageView);
-    pageView.setBounds({
-      x: 0,
-      y: BAR_HEIGHT,
-      width: PANEL_WIDTH,
-      height: PANEL_HEIGHT - BAR_HEIGHT
-    });
+      const web = pageView.webContents;
 
-    const web = pageView.webContents;
-
-    // Strict protocol whitelist: allow only http: and https:
-    web.on('will-navigate', (event, navUrl) => {
-      try {
-        const parsed = new URL(navUrl);
-        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      // Restrict navigation strictly to http and https
+      web.on('will-navigate', (event, navUrl) => {
+        try {
+          const parsed = new URL(navUrl);
+          if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+            event.preventDefault();
+          }
+        } catch {
           event.preventDefault();
         }
-      } catch {
-        event.preventDefault();
-      }
-    });
+      });
 
-    web.on('will-redirect', (event, navUrl) => {
-      try {
-        const parsed = new URL(navUrl);
-        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      web.on('will-redirect', (event, navUrl) => {
+        try {
+          const parsed = new URL(navUrl);
+          if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+            event.preventDefault();
+          }
+        } catch {
           event.preventDefault();
         }
-      } catch {
-        event.preventDefault();
-      }
-    });
+      });
 
-    // Single view navigation: open links with target=_blank in the same view
-    web.setWindowOpenHandler(({ url }) => {
-      try {
-        const parsed = new URL(url);
-        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-          web.loadURL(url);
+      // Keep target=_blank links in the same view
+      web.setWindowOpenHandler(({ url }) => {
+        try {
+          const parsed = new URL(url);
+          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+            web.loadURL(url);
+          }
+        } catch {
+          // Block invalid schemes
         }
-      } catch {
-        // Disallowed
-      }
-      return { action: 'deny' };
-    });
+        return { action: 'deny' };
+      });
 
-    // Deny all permission requests (camera, geolocation, notifications, etc.)
-    web.session.setPermissionRequestHandler((webContents, permission, callback) => {
-      callback(false);
-    });
+      // Deny background permission prompts
+      web.session.setPermissionRequestHandler((webContents, permission, callback) => {
+        callback(false);
+      });
+      web.session.setPermissionCheckHandler(() => false);
 
-    web.session.setPermissionCheckHandler(() => false);
+      // Cancel downloads
+      web.session.on('will-download', (event, item) => {
+        item.cancel();
+      });
 
-    // Cancel all downloads
-    web.session.on('will-download', (event, item) => {
-      item.cancel();
-    });
+      // Reflect address changes into the bar
+      const notifyUrlChange = (url) => {
+        if (!barView.webContents.isDestroyed()) {
+          barView.webContents.send('url-changed', {
+            fullUrl: url,
+            displayUrl: formatDisplayUrl(url)
+          });
+        }
+      };
 
-    // Synchronize address bar with navigations
-    const notifyUrlChange = (url) => {
-      if (!barView.webContents.isDestroyed()) {
-        barView.webContents.send('url-changed', {
-          fullUrl: url,
-          displayUrl: formatDisplayUrl(url)
-        });
-      }
-    };
+      web.on('did-navigate', (_e, url) => notifyUrlChange(url));
+      web.on('did-navigate-in-page', (_e, url) => notifyUrlChange(url));
 
-    web.on('did-navigate', (_e, url) => notifyUrlChange(url));
-    web.on('did-navigate-in-page', (_e, url) => notifyUrlChange(url));
+      web.on('did-start-loading', () => {
+        if (!barView.webContents.isDestroyed()) {
+          barView.webContents.send('loading-state', true);
+        }
+      });
 
-    web.on('did-start-loading', () => {
-      if (!barView.webContents.isDestroyed()) {
-        barView.webContents.send('loading-state', true);
-      }
-    });
+      web.on('did-stop-loading', () => {
+        if (!barView.webContents.isDestroyed()) {
+          barView.webContents.send('loading-state', false);
+        }
+      });
+    }
 
-    web.on('did-stop-loading', () => {
-      if (!barView.webContents.isDestroyed()) {
-        barView.webContents.send('loading-state', false);
-      }
-    });
-
-    web.loadURL(targetUrl);
+    if (targetUrl) {
+      pageView.webContents.loadURL(targetUrl);
+    }
     return pageView;
   }
 
@@ -184,7 +184,7 @@ function createOverlayWindow() {
         win.contentView.removeChildView(pageView);
         pageView.webContents.close();
       } catch {
-        // View was already destroyed
+        // Ignored
       }
       pageView = null;
     }
@@ -193,12 +193,16 @@ function createOverlayWindow() {
   function updateViewBounds(width, height) {
     barView.setBounds({ x: 0, y: 0, width, height: BAR_HEIGHT });
     if (pageView) {
+      const pageHeight = Math.max(0, height - BAR_HEIGHT);
       pageView.setBounds({
         x: 0,
         y: BAR_HEIGHT,
         width,
-        height: Math.max(0, height - BAR_HEIGHT)
+        height: pageHeight
       });
+      if (typeof pageView.setBorderRadius === 'function') {
+        pageView.setBorderRadius(16);
+      }
     }
   }
 

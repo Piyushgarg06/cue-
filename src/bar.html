@@ -6,12 +6,15 @@
   <title>Cue Search</title>
   <style>
     :root {
-      /* Translucent dark glass - elegant translucent smoky charcoal, not pitch black */
-      --pill-bg: rgba(20, 21, 26, 0.82);
-      --pill-border: rgba(255, 255, 255, 0.18);
+      /* Default to dark translucent glass */
+      --pill-bg: rgba(22, 24, 29, 0.82);
+      --card-bg: rgba(18, 19, 23, 0.95);
+      --pill-border: rgba(255, 255, 255, 0.14);
       --pill-color: #f3f5f8;
-      --pill-placeholder: rgba(240, 243, 248, 0.45);
-      --pill-highlight: rgba(255, 255, 255, 0.22);
+      --pill-placeholder: rgba(240, 243, 248, 0.42);
+      --pill-highlight: rgba(255, 255, 255, 0.20);
+      --btn-hover: rgba(255, 255, 255, 0.10);
+      --icon-color: rgba(240, 243, 248, 0.75);
     }
 
     * {
@@ -23,21 +26,22 @@
     html, body {
       width: 100%;
       height: 100%;
-      overflow: hidden;
+      overflow: visible;
       background: transparent !important;
       background-color: transparent !important;
       user-select: none;
       -webkit-user-select: none;
+      font-family: "Segoe UI Variable", system-ui, -apple-system, sans-serif;
     }
 
-    /* Translucent dark glass capsule container */
+    /* Translucent glass capsule container */
     .pill {
       position: absolute;
       left: 0;
       top: 0;
       width: 100%;
-      height: 44px;
-      border-radius: 22px;
+      height: 40px;
+      border-radius: 20px;
       background: var(--pill-bg);
       backdrop-filter: blur(28px) saturate(190%);
       -webkit-backdrop-filter: blur(28px) saturate(190%);
@@ -45,9 +49,18 @@
       box-shadow: inset 0 1px 1px 0 var(--pill-highlight);
       display: flex;
       align-items: center;
-      padding: 0 14px;
-      gap: 10px;
-      transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+      padding: 0 8px 0 12px;
+      gap: 8px;
+      transition: background 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+                  border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+                  color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+                  border-radius 0.2s ease;
+    }
+
+    /* Seamless attachment to browser page when browsing */
+    body.browsing .pill {
+      border-radius: 16px 16px 0 0;
+      border-bottom: 1px solid var(--pill-border);
     }
 
     /* Search icon or loading spinner */
@@ -58,13 +71,13 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      color: var(--pill-color);
-      opacity: 0.85;
+      color: var(--icon-color);
+      transition: color 0.2s ease;
     }
 
     .icon-container svg {
-      width: 16px;
-      height: 16px;
+      width: 15px;
+      height: 15px;
       fill: none;
       stroke: currentColor;
       stroke-width: 2;
@@ -74,12 +87,12 @@
 
     .spinner {
       display: none;
-      width: 15px;
-      height: 15px;
+      width: 14px;
+      height: 14px;
       border: 2px solid rgba(255, 255, 255, 0.2);
       border-top-color: var(--pill-color);
       border-radius: 50%;
-      animation: spin 0.75s linear infinite;
+      animation: spin 0.7s linear infinite;
     }
 
     @keyframes spin {
@@ -94,20 +107,21 @@
       display: block;
     }
 
-    /* Clean search & address input */
+    /* Search input */
     .search-input {
       flex: 1;
       height: 100%;
       background: transparent;
       border: none;
       outline: none;
-      font-family: "Segoe UI Variable", system-ui, -apple-system, sans-serif;
-      font-size: 15px;
+      font-family: inherit;
+      font-size: 14px;
       color: var(--pill-color);
       letter-spacing: -0.01em;
       caret-color: var(--pill-color);
       user-select: text;
       -webkit-user-select: text;
+      padding: 0 2px;
     }
 
     .search-input::placeholder {
@@ -115,11 +129,118 @@
       opacity: 1;
     }
 
-    /* Subtle focused state inside glass */
-    .pill:focus-within {
-      box-shadow:
-        inset 0 1px 1px 0 var(--pill-highlight),
-        0 0 0 1px var(--pill-border);
+    /* Action buttons on the right */
+    .actions-group {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+
+    .action-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 14px;
+      border: none;
+      background: transparent;
+      color: var(--icon-color);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease;
+      outline: none;
+      -webkit-app-region: no-drag;
+    }
+
+    .action-btn:hover {
+      background: var(--btn-hover);
+      color: var(--pill-color);
+    }
+
+    .action-btn:active {
+      transform: scale(0.92);
+    }
+
+    .action-btn svg {
+      width: 15px;
+      height: 15px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* Information Popover */
+    .info-popover {
+      position: absolute;
+      top: 46px;
+      right: 0;
+      width: 270px;
+      background: var(--card-bg);
+      backdrop-filter: blur(28px) saturate(190%);
+      -webkit-backdrop-filter: blur(28px) saturate(190%);
+      border: 1px solid var(--pill-border);
+      border-radius: 14px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.4), inset 0 1px 1px 0 var(--pill-highlight);
+      padding: 14px;
+      color: var(--pill-color);
+      font-size: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-6px) scale(0.97);
+      transition: opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+                  transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+      z-index: 100;
+    }
+
+    .info-popover.visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0) scale(1);
+    }
+
+    .info-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--pill-border);
+    }
+
+    .info-title {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .info-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      line-height: 1.4;
+    }
+
+    .info-label {
+      color: var(--pill-placeholder);
+    }
+
+    .info-key {
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--btn-hover);
+      border: 1px solid var(--pill-border);
+      color: var(--pill-color);
     }
   </style>
 </head>
@@ -132,6 +253,7 @@
       </svg>
       <div class="spinner"></div>
     </div>
+
     <input
       type="text"
       class="search-input"
@@ -139,22 +261,136 @@
       spellcheck="false"
       autocomplete="off"
     />
+
+    <div class="actions-group">
+      <!-- Dark / Light theme toggle button -->
+      <button class="action-btn" id="theme-btn" title="Toggle Theme" aria-label="Toggle Theme">
+        <!-- Sun icon (shown in dark mode) -->
+        <svg class="sun-icon" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="5"></circle>
+          <line x1="12" y1="1" x2="12" y2="3"></line>
+          <line x1="12" y1="21" x2="12" y2="23"></line>
+          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+          <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+          <line x1="1" y1="12" x2="3" y2="12"></line>
+          <line x1="21" y1="12" x2="23" y2="12"></line>
+          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+        </svg>
+        <!-- Moon icon (shown in light mode) -->
+        <svg class="moon-icon" style="display:none;" viewBox="0 0 24 24">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+        </svg>
+      </button>
+
+      <!-- Information button -->
+      <button class="action-btn" id="info-btn" title="Shortcuts & Info" aria-label="Information">
+        <svg viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="16" x2="12" y2="12"></line>
+          <line x1="12" y1="8" x2="12.01" y2="8"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Shortcuts info popover -->
+  <div class="info-popover" id="info-popover">
+    <div class="info-header">
+      <span class="info-title">Cue Browser</span>
+      <span style="font-size:11px; opacity:0.6;">v0.3</span>
+    </div>
+    <div class="info-list">
+      <div class="info-row">
+        <span class="info-label">Toggle Overlay</span>
+        <span class="info-key">Alt + C</span>
+      </div>
+      <div class="info-row">
+        <span class="info-label">Search / Browse</span>
+        <span class="info-key">Enter</span>
+      </div>
+      <div class="info-row">
+        <span class="info-label">Collapse / Close</span>
+        <span class="info-key">Esc</span>
+      </div>
+      <div class="info-row">
+        <span class="info-label">Focus Address Bar</span>
+        <span class="info-key">Ctrl + L</span>
+      </div>
+      <div class="info-row">
+        <span class="info-label">Back / Forward</span>
+        <span class="info-key">Alt + ← / →</span>
+      </div>
+      <div class="info-row">
+        <span class="info-label">Reload Page</span>
+        <span class="info-key">Ctrl + R</span>
+      </div>
+    </div>
   </div>
 
   <script>
     const input = document.querySelector('.search-input');
+    const themeBtn = document.getElementById('theme-btn');
+    const infoBtn = document.getElementById('info-btn');
+    const infoPopover = document.getElementById('info-popover');
+    const sunIcon = document.querySelector('.sun-icon');
+    const moonIcon = document.querySelector('.moon-icon');
+
     let currentFullUrl = '';
     let currentDisplayUrl = '';
     let isBrowsing = false;
+    let isDarkMode = true;
+
+    function applyTheme(theme) {
+      if (!theme) return;
+      isDarkMode = theme.name === 'dark';
+      document.documentElement.style.setProperty('--pill-bg', theme.bg);
+      document.documentElement.style.setProperty('--card-bg', theme.cardBg || 'rgba(18, 19, 23, 0.95)');
+      document.documentElement.style.setProperty('--pill-border', theme.border);
+      document.documentElement.style.setProperty('--pill-color', theme.color);
+      document.documentElement.style.setProperty('--pill-placeholder', theme.placeholder);
+      document.documentElement.style.setProperty('--pill-highlight', theme.highlight);
+      document.documentElement.style.setProperty('--btn-hover', theme.btnHover || 'rgba(255,255,255,0.10)');
+      document.documentElement.style.setProperty('--icon-color', theme.iconColor || 'rgba(240,243,248,0.75)');
+
+      if (isDarkMode) {
+        sunIcon.style.display = 'block';
+        moonIcon.style.display = 'none';
+      } else {
+        sunIcon.style.display = 'none';
+        moonIcon.style.display = 'block';
+      }
+    }
+
+    themeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (window.cue) {
+        window.cue.toggleTheme();
+      }
+    });
+
+    function setInfoVisible(visible) {
+      infoPopover.classList.toggle('visible', visible);
+      if (window.cue && window.cue.setInfoExpanded) {
+        window.cue.setInfoExpanded(visible);
+      }
+    }
+
+    infoBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willBeVisible = !infoPopover.classList.contains('visible');
+      setInfoVisible(willBeVisible);
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!infoPopover.contains(e.target) && e.target !== infoBtn) {
+        setInfoVisible(false);
+      }
+    });
 
     if (window.cue) {
       window.cue.onThemeChange((theme) => {
-        if (!theme) return;
-        document.documentElement.style.setProperty('--pill-bg', theme.bg);
-        document.documentElement.style.setProperty('--pill-border', theme.border);
-        document.documentElement.style.setProperty('--pill-color', theme.color);
-        document.documentElement.style.setProperty('--pill-placeholder', theme.placeholder);
-        document.documentElement.style.setProperty('--pill-highlight', theme.highlight);
+        applyTheme(theme);
       });
 
       window.cue.onFocusInput(() => {
@@ -167,6 +403,8 @@
         currentFullUrl = '';
         currentDisplayUrl = '';
         isBrowsing = false;
+        setInfoVisible(false);
+        document.body.classList.remove('browsing');
         document.body.classList.remove('loading');
       });
 
@@ -175,6 +413,7 @@
         currentFullUrl = data.fullUrl || '';
         currentDisplayUrl = data.displayUrl || '';
         isBrowsing = true;
+        document.body.classList.add('browsing');
         if (document.activeElement !== input) {
           input.value = currentDisplayUrl;
         }
@@ -205,16 +444,26 @@
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
+        setInfoVisible(false);
         if (window.cue && input.value.trim()) {
           window.cue.submit(input.value.trim());
         }
       } else if (e.key === 'Escape') {
         e.preventDefault();
+        if (infoPopover.classList.contains('visible')) {
+          setInfoVisible(false);
+          return;
+        }
         if (window.cue) {
           window.cue.cancel();
         }
       }
     });
+
+    // Auto focus immediately on load so user can type straight away
+    setTimeout(() => {
+      input.focus();
+    }, 50);
   </script>
 </body>
 </html>

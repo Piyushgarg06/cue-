@@ -15,13 +15,13 @@ const {
   CTRL_HOLD_THRESHOLD_MS
 } = require('./constants');
 
-const POLL_INTERVAL_MS = 16; // ~60 Hz tick for responsive tracking and 60fps animations
+const POLL_INTERVAL_MS = 12; // High-precision frame timing for ultra-smooth 60/120Hz transitions
 
 let timer = null;
 let windowManager = null;
 let currentMode = 'hidden'; // 'hidden' | 'following' | 'engaged' | 'browsing'
 
-let activeAnimation = null; // { type, startTime, duration, startW, targetW, startH, targetH, anchorX, anchorY, onComplete }
+let activeAnimation = null;
 let ctrlHoldTime = 0;
 let lastBounds = { x: 0, y: 0, width: PILL_WIDTH, height: PILL_HEIGHT };
 
@@ -37,14 +37,14 @@ function setMode(mode) {
   currentMode = mode;
 }
 
-// Ease out cubic: f(t) = 1 - (1 - t)^3
+// Cubic ease out
 function easeOutCubic(t) {
-  return 1 - Math.pow(1 - t, 3);
+  return 1 - Math.pow(1 - t, 3.2);
 }
 
-// Ease in cubic: f(t) = t^3
+// Cubic ease in
 function easeInCubic(t) {
-  return Math.pow(t, 2.5);
+  return Math.pow(t, 2.8);
 }
 
 function startAppearAnimation(onComplete) {
@@ -66,16 +66,15 @@ function startAppearAnimation(onComplete) {
     type: 'appear',
     startTime: Date.now(),
     duration: GROW_DURATION_MS,
-    startW: PILL_HEIGHT, // 44px circle at start
-    targetW: PILL_WIDTH, // 340px capsule at end
+    startW: PILL_HEIGHT, // Circle at cursor
+    targetW: PILL_WIDTH,
     isFlippedLeft,
     fullPos,
     onComplete
   };
 
-  win.setIgnoreMouseEvents(true);
-  win.setFocusable(false);
-  win.showInactive();
+  win.show();
+  win.focus();
   startTimer();
 }
 
@@ -95,17 +94,15 @@ function startDisappearAnimation(onComplete) {
     startTime: Date.now(),
     duration: SHRINK_DURATION_MS,
     startW: currentBounds.width || PILL_WIDTH,
-    targetW: PILL_HEIGHT, // Shrink back down to 44px at cursor
+    targetW: PILL_HEIGHT,
     isFlippedLeft,
-    anchorPos: { x: currentBounds.x, y: currentBounds.y },
     onComplete
   };
 
-  win.setIgnoreMouseEvents(true);
   startTimer();
 }
 
-function startExpandAnimation(onComplete) {
+function startExpandAnimation(targetUrl, onComplete) {
   const win = windowManager?.win;
   if (!win || win.isDestroyed()) return;
 
@@ -113,7 +110,7 @@ function startExpandAnimation(onComplete) {
   const display = screen.getDisplayNearestPoint(cursor);
   const currentBounds = win.getBounds();
 
-  // Compute final panel position to ensure 440x560 fits cleanly in display workArea
+  // Clamp position to ensure 440x560 panel remains on-screen
   const panelPos = computePosition({
     cursor: { x: currentBounds.x, y: currentBounds.y },
     size: { width: PANEL_WIDTH, height: PANEL_HEIGHT },
@@ -121,13 +118,18 @@ function startExpandAnimation(onComplete) {
     offset: 0
   });
 
+  // Attach page view immediately so it expands as a unified window
+  if (targetUrl && windowManager.attachPageView) {
+    windowManager.attachPageView(targetUrl);
+  }
+
   activeAnimation = {
     type: 'expand',
     startTime: Date.now(),
     duration: EXPAND_DURATION_MS,
-    startW: PILL_WIDTH,
+    startW: currentBounds.width,
     targetW: PANEL_WIDTH,
-    startH: PILL_HEIGHT,
+    startH: currentBounds.height,
     targetH: PANEL_HEIGHT,
     startX: currentBounds.x,
     targetX: panelPos.x,
@@ -170,7 +172,7 @@ function tick() {
 
   const now = Date.now();
 
-  // 1. Handle Active Animations
+  // 1. Process active animations
   if (activeAnimation) {
     const { type, startTime, duration, onComplete } = activeAnimation;
     const elapsed = now - startTime;
@@ -180,7 +182,6 @@ function tick() {
       const progress = easeOutCubic(t);
       const w = Math.round(activeAnimation.startW + (activeAnimation.targetW - activeAnimation.startW) * progress);
 
-      // Re-evaluate cursor in case cursor moved during appear
       const cursor = screen.getCursorScreenPoint();
       const display = screen.getDisplayNearestPoint(cursor);
       const fullPos = computePosition({
@@ -190,9 +191,7 @@ function tick() {
         offset: CURSOR_OFFSET
       });
 
-      const x = fullPos.x > cursor.x
-        ? fullPos.x
-        : (fullPos.x + PILL_WIDTH - w);
+      const x = fullPos.x > cursor.x ? fullPos.x : (fullPos.x + PILL_WIDTH - w);
 
       win.setBounds({ x, y: fullPos.y, width: w, height: PILL_HEIGHT });
       windowManager.updateViewBounds(w, PILL_HEIGHT);
@@ -221,10 +220,7 @@ function tick() {
         offset: CURSOR_OFFSET
       });
 
-      // Disappear towards the cursor
-      const x = fullPos.x > cursor.x
-        ? fullPos.x
-        : (fullPos.x + PILL_WIDTH - w);
+      const x = fullPos.x > cursor.x ? fullPos.x : (fullPos.x + PILL_WIDTH - w);
 
       win.setBounds({ x, y: fullPos.y, width: w, height: PILL_HEIGHT });
       windowManager.updateViewBounds(w, PILL_HEIGHT);
@@ -291,7 +287,7 @@ function tick() {
     }
   }
 
-  // 2. State-Specific Tracking & Input Polling
+  // 2. Cursor tracking when in following mode
   if (currentMode === 'following') {
     const cursor = screen.getCursorScreenPoint();
     const display = screen.getDisplayNearestPoint(cursor);
@@ -305,45 +301,10 @@ function tick() {
     if (pos.x !== lastBounds.x || pos.y !== lastBounds.y) {
       lastBounds.x = pos.x;
       lastBounds.y = pos.y;
-      win.setBounds({ x: pos.x, y: pos.y, width: PILL_WIDTH, height: PILL_HEIGHT });
-    }
-
-    // Hold Ctrl Detection
-    if (isCtrlDown()) {
-      ctrlHoldTime += POLL_INTERVAL_MS;
-      if (ctrlHoldTime >= CTRL_HOLD_THRESHOLD_MS) {
-        ctrlHoldTime = 0;
-        if (typeof onHoldCtrlEngage === 'function') {
-          onHoldCtrlEngage();
-        }
-      }
-    } else {
-      ctrlHoldTime = 0;
-    }
-  } else if (currentMode === 'engaged') {
-    // While engaged, if Ctrl is released and cursor leaves pill -> disengage
-    if (!isCtrlDown()) {
-      const cursor = screen.getCursorScreenPoint();
-      const bounds = win.getBounds();
-      const isInside = (
-        cursor.x >= bounds.x && cursor.x <= bounds.x + bounds.width &&
-        cursor.y >= bounds.y && cursor.y <= bounds.y + bounds.height
-      );
-      if (!isInside) {
-        if (typeof onHoldCtrlDisengage === 'function') {
-          onHoldCtrlDisengage();
-        }
-      }
+      const currentH = win.getBounds().height;
+      win.setBounds({ x: pos.x, y: pos.y, width: PILL_WIDTH, height: currentH });
     }
   }
-}
-
-let onHoldCtrlEngage = null;
-let onHoldCtrlDisengage = null;
-
-function setHoldCtrlCallbacks(onEngage, onDisengage) {
-  onHoldCtrlEngage = onEngage;
-  onHoldCtrlDisengage = onDisengage;
 }
 
 function startTimer() {
@@ -401,7 +362,6 @@ module.exports = {
   startTimer,
   stopTimer,
   isTimerRunning,
-  setHoldCtrlCallbacks,
   setupDisplayListeners,
   POLL_INTERVAL_MS
 };
